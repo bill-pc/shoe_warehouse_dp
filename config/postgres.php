@@ -94,7 +94,7 @@ function postgres_log_connection_failure(string $context, string $error): void
     error_log('PostgreSQL connection failed [' . $context . ']: ' . http_build_query($details, '', ' '));
 }
 
-function postgres_connect(?string &$error = null)
+function postgres_connect(?string &$error = null, bool $forceNew = false)
 {
     $error = '';
     if (!extension_loaded('pgsql')) {
@@ -115,7 +115,9 @@ function postgres_connect(?string &$error = null)
         return true;
     });
     try {
-        $connection = pg_connect($connectionString);
+        $connection = $forceNew
+            ? pg_connect($connectionString, PGSQL_CONNECT_FORCE_NEW)
+            : pg_connect($connectionString);
     } catch (Throwable $exception) {
         $connection = false;
         $warning = $exception->getMessage();
