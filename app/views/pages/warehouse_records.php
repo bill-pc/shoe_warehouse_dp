@@ -48,9 +48,9 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
         $__tabImpPending = false;
         $__tabExpPending = false;
         if (function_exists('getConnection') && ($__cw = @getConnection())) {
-            $__ri = @pg_query($__cw, "SELECT COUNT(*) AS c FROM tickets WHERE ticket_type = 'IMPORT' AND is_deleted = false AND status = 'Chờ lập biên bản'");
+            $__ri = @postgres_query($__cw, "SELECT COUNT(*) AS c FROM tickets WHERE ticket_type = 'IMPORT' AND is_deleted = false AND status = 'Chờ lập biên bản'");
             $__tabImpPending = $__ri && ((int)pg_fetch_result($__ri, 0, 'c') > 0);
-            $__re = @pg_query($__cw, "SELECT COUNT(*) AS c FROM tickets WHERE ticket_type = 'EXPORT' AND is_deleted = false AND status = 'Chờ lập biên bản'");
+            $__re = @postgres_query($__cw, "SELECT COUNT(*) AS c FROM tickets WHERE ticket_type = 'EXPORT' AND is_deleted = false AND status = 'Chờ lập biên bản'");
             $__tabExpPending = $__re && ((int)pg_fetch_result($__re, 0, 'c') > 0);
         }
     ?>

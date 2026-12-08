@@ -11,24 +11,24 @@ $__ownerHasPendingExpReq = false;
 if ($currentRole === 'OWNER' && function_exists('getConnection')) {
     $__c = @getConnection();
     if ($__c) {
-        $__ro1 = @pg_query($__c, "SELECT COUNT(*) AS c FROM requests WHERE request_type = 'IMPORT' AND is_deleted = false AND status = 'Chờ duyệt'");
+        $__ro1 = @postgres_query($__c, "SELECT COUNT(*) AS c FROM requests WHERE request_type = 'IMPORT' AND is_deleted = false AND status = 'Chờ duyệt'");
         $__ownerHasPendingImpReq = $__ro1 && ((int)pg_fetch_result($__ro1, 0, 'c') > 0);
-        $__ro2 = @pg_query($__c, "SELECT COUNT(*) AS c FROM requests WHERE request_type = 'EXPORT' AND is_deleted = false AND status = 'Chờ duyệt'");
+        $__ro2 = @postgres_query($__c, "SELECT COUNT(*) AS c FROM requests WHERE request_type = 'EXPORT' AND is_deleted = false AND status = 'Chờ duyệt'");
         $__ownerHasPendingExpReq = $__ro2 && ((int)pg_fetch_result($__ro2, 0, 'c') > 0);
     }
 }
 if ($currentRole === 'ACCOUNTANT' && function_exists('getConnection')) {
     $__c = @getConnection();
     if ($__c) {
-        $__r = @pg_query($__c, "SELECT COUNT(*) AS c FROM requests ir LEFT JOIN purchase_orders po ON po.request_id = ir.request_id WHERE ir.request_type = 'IMPORT' AND ir.is_deleted = false AND ir.status = 'Đã duyệt' AND po.order_id IS NULL");
+        $__r = @postgres_query($__c, "SELECT COUNT(*) AS c FROM requests ir LEFT JOIN purchase_orders po ON po.request_id = ir.request_id WHERE ir.request_type = 'IMPORT' AND ir.is_deleted = false AND ir.status = 'Đã duyệt' AND po.order_id IS NULL");
         $__accHasPendingPo = $__r && ((int)pg_fetch_result($__r, 0, 'c') > 0);
-        $__r2 = @pg_query($__c, "SELECT COUNT(*) AS c FROM purchase_orders po LEFT JOIN tickets t ON t.order_id = po.order_id AND t.is_deleted = false WHERE t.ticket_id IS NULL AND po.status <> 'Đã tạo phiếu nhập'");
+        $__r2 = @postgres_query($__c, "SELECT COUNT(*) AS c FROM purchase_orders po LEFT JOIN tickets t ON t.order_id = po.order_id AND t.is_deleted = false WHERE t.ticket_id IS NULL AND po.status <> 'Đã tạo phiếu nhập'");
         $__accHasPendingImp = $__r2 && ((int)pg_fetch_result($__r2, 0, 'c') > 0);
-        $__r2e = @pg_query($__c, "SELECT COUNT(*) AS c FROM requests ir LEFT JOIN tickets t ON t.request_id = ir.request_id AND t.ticket_type = 'EXPORT' AND t.is_deleted = false WHERE ir.request_type = 'EXPORT' AND ir.is_deleted = false AND ir.status = 'Đã duyệt' AND t.ticket_id IS NULL");
+        $__r2e = @postgres_query($__c, "SELECT COUNT(*) AS c FROM requests ir LEFT JOIN tickets t ON t.request_id = ir.request_id AND t.ticket_type = 'EXPORT' AND t.is_deleted = false WHERE ir.request_type = 'EXPORT' AND ir.is_deleted = false AND ir.status = 'Đã duyệt' AND t.ticket_id IS NULL");
         $__accHasPendingExp = $__r2e && ((int)pg_fetch_result($__r2e, 0, 'c') > 0);
-        $__r3 = @pg_query($__c, "SELECT COUNT(*) AS c FROM tickets WHERE ticket_type = 'IMPORT' AND is_deleted = false AND status = 'Chờ lập biên bản'");
+        $__r3 = @postgres_query($__c, "SELECT COUNT(*) AS c FROM tickets WHERE ticket_type = 'IMPORT' AND is_deleted = false AND status = 'Chờ lập biên bản'");
         $__accHasPendingRec = $__r3 && ((int)pg_fetch_result($__r3, 0, 'c') > 0);
-        $__r3e = @pg_query($__c, "SELECT COUNT(*) AS c FROM tickets WHERE ticket_type = 'EXPORT' AND is_deleted = false AND status = 'Chờ lập biên bản'");
+        $__r3e = @postgres_query($__c, "SELECT COUNT(*) AS c FROM tickets WHERE ticket_type = 'EXPORT' AND is_deleted = false AND status = 'Chờ lập biên bản'");
         $__accHasPendingRecExp = $__r3e && ((int)pg_fetch_result($__r3e, 0, 'c') > 0);
     }
 }

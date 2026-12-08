@@ -328,15 +328,15 @@ class WarehouseController
                 throw new Exception("Số lượng di chuyển phải lớn hơn 0.");
             }
 
-            pg_query($db, "BEGIN");
+            postgres_query($db, "BEGIN");
 
             // Gọi hàm xử lý di chuyển ở WarehouseModel đã được dời sang
             $this->warehouseModel->movePutawayLocationsMulti($variant_id, $from_loc, $destinations);
 
-            pg_query($db, "COMMIT");
+            postgres_query($db, "COMMIT");
             echo json_encode(["status" => "success", "message" => "Đã phân bổ thành công $totalQty đôi vào các ô đích."]);
         } catch (Exception $e) {
-            pg_query($db, "ROLLBACK");
+            postgres_query($db, "ROLLBACK");
             echo json_encode(["status" => "error", "message" => $e->getMessage()]);
         }
         exit;

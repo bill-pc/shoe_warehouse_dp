@@ -13,7 +13,7 @@ class WarehouseModel
     // 1. Lấy toàn bộ dữ liệu kệ thô
     public function getAllShelves()
     {
-        $res = pg_query($this->conn, "SELECT * FROM shelves WHERE is_deleted = true ORDER BY shelf_name ASC");
+        $res = postgres_query($this->conn, "SELECT * FROM shelves WHERE is_deleted = true ORDER BY shelf_name ASC");
         return $res ? pg_fetch_all($res) : [];
     }
 
@@ -24,7 +24,7 @@ class WarehouseModel
                 FROM product_variants v 
                 JOIN products p ON v.product_id = p.product_id 
                 JOIN categories c ON p.category_id = c.category_id";
-        $res = pg_query($this->conn, $sql);
+        $res = postgres_query($this->conn, $sql);
         $map = [];
         if ($res) {
             while ($r = pg_fetch_assoc($res)) {
@@ -41,7 +41,7 @@ class WarehouseModel
                 FROM product_variants v JOIN products p ON v.product_id = p.product_id
                 JOIN categories c ON p.category_id = c.category_id
                 WHERE (p.product_name ILIKE $1 OR c.category_name ILIKE $1) AND v.is_deleted = false";
-        $res = pg_query_params($this->conn, $sql, ["%$keyword%"]);
+        $res = postgres_query_params($this->conn, $sql, ["%$keyword%"]);
         return $res ? pg_fetch_all($res) : [];
     }
 
@@ -54,7 +54,7 @@ class WarehouseModel
                 FROM product_variants v 
                 JOIN products p ON v.product_id = p.product_id";
 
-        $res = pg_query($this->conn, $sql);
+        $res = postgres_query($this->conn, $sql);
         $dict = [];
         if ($res) {
             while ($row = pg_fetch_assoc($res)) {
@@ -81,7 +81,7 @@ class WarehouseModel
         $sql = "INSERT INTO shelves (shelf_name, total_tiers, slots_per_tier, max_capacity_per_slot, layout, is_deleted, status) 
                 VALUES ($1, $2, $3, $4, $5, true, true)";
 
-        return pg_query_params($this->conn, $sql, [
+        return postgres_query_params($this->conn, $sql, [
             trim($shelf_name),
             (int)$tiers,
             (int)$slots,
@@ -97,7 +97,7 @@ class WarehouseModel
     public function isShelfEmpty($shelf_id)
     {
         $sql = "SELECT layout FROM shelves WHERE shelf_id = $1";
-        $res = pg_query_params($this->conn, $sql, [$shelf_id]);
+        $res = postgres_query_params($this->conn, $sql, [$shelf_id]);
         if ($row = pg_fetch_assoc($res)) {
             $layout = json_decode($row['layout'], true);
             foreach ($layout as $tier => $slots) {
@@ -115,7 +115,7 @@ class WarehouseModel
     public function softDeleteShelf($shelf_id)
     {
         $sql = "UPDATE shelves SET is_deleted = false WHERE shelf_id = $1";
-        return pg_query_params($this->conn, $sql, [$shelf_id]);
+        return postgres_query_params($this->conn, $sql, [$shelf_id]);
     }
 
 
@@ -123,7 +123,7 @@ class WarehouseModel
     public function toggleStatusShelf($shelf_id)
     {
         $sql = "UPDATE shelves SET status = NOT status WHERE shelf_id = $1";
-        return pg_query_params($this->conn, $sql, [$shelf_id]);
+        return postgres_query_params($this->conn, $sql, [$shelf_id]);
     }
 
 
@@ -133,7 +133,7 @@ class WarehouseModel
     public function renameShelf($shelf_id, $new_name)
     {
         $sql = "UPDATE shelves SET shelf_name = $1 WHERE shelf_id = $2";
-        return pg_query_params($this->conn, $sql, [trim($new_name), $shelf_id]);
+        return postgres_query_params($this->conn, $sql, [trim($new_name), $shelf_id]);
     }
 
 
@@ -143,7 +143,7 @@ class WarehouseModel
         // SỬA CHỮ FALSE THÀNH TRUE Ở CUỐI CÂU DƯỚI ĐÂY
         $sql = "SELECT shelf_id, status FROM shelves WHERE shelf_name = $1 AND is_deleted = true";
 
-        $res = pg_query_params($this->conn, $sql, [$shelf_name]);
+        $res = postgres_query_params($this->conn, $sql, [$shelf_name]);
         return $res ? pg_fetch_assoc($res) : null;
     }
 
@@ -162,7 +162,7 @@ class WarehouseModel
     public function getAllShelvesLocationsMap()
     {
         $sql = "SELECT shelf_name, layout FROM shelves";
-        $shelves = pg_fetch_all(pg_query($this->conn, $sql)) ?: [];
+        $shelves = pg_fetch_all(postgres_query($this->conn, $sql)) ?: [];
 
         $locationMap = [];
 
@@ -236,7 +236,7 @@ class WarehouseModel
         for ($i = 1; $i <= count($involvedShelfNames); $i++) $placeholders[] = "$" . $i;
         $inClause = implode(',', $placeholders);
         $sql = "SELECT shelf_name, layout, max_capacity_per_slot, status, is_deleted FROM shelves WHERE shelf_name IN ($inClause)";
-        $res = pg_query_params($this->conn, $sql, $involvedShelfNames);
+        $res = postgres_query_params($this->conn, $sql, $involvedShelfNames);
         $shelvesData = pg_fetch_all($res) ?: [];
 
         $shelves = [];
@@ -317,7 +317,7 @@ class WarehouseModel
         // 9. LƯU TOÀN BỘ VÀO DB
         foreach ($involvedShelfNames as $shelfName) {
             $jsonb = json_encode($shelves[$shelfName]);
-            pg_query_params($this->conn, "UPDATE shelves SET layout = $1::jsonb WHERE shelf_name = $2", [$jsonb, $shelfName]);
+            postgres_query_params($this->conn, "UPDATE shelves SET layout = $1::jsonb WHERE shelf_name = $2", [$jsonb, $shelfName]);
         }
 
         return true;

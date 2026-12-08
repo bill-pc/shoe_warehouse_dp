@@ -20,7 +20,7 @@ $sql = "SELECT
         JOIN categories c ON p.category_id = c.category_id
         WHERE pv.variant_id = $1";
 
-$res = pg_query_params($conn, $sql, [$vid]);
+$res = postgres_query_params($conn, $sql, [$vid]);
 if (!$res) {
     die("<h3 style='text-align:center; margin-top:50px; color:red;'>LỖI TRUY VẤN HỆ THỐNG!</h3>");
 }
@@ -69,7 +69,7 @@ $staff_name = $_GET['staff_name'] ?? null;
 
 $ticketType = 'IMPORT';
 if ($tid > 0) {
-    $resTkType = pg_query_params($conn, "SELECT ticket_type FROM tickets WHERE ticket_id = $1 LIMIT 1", [$tid]);
+    $resTkType = postgres_query_params($conn, "SELECT ticket_type FROM tickets WHERE ticket_id = $1 LIMIT 1", [$tid]);
     if ($resTkType && ($tkRow = pg_fetch_assoc($resTkType))) {
         $ticketType = strtoupper(trim($tkRow['ticket_type'] ?? 'IMPORT'));
     }
@@ -82,7 +82,7 @@ $isExportTicket = ($ticketType === 'EXPORT');
 $displayLocations = [];
 if ($tid > 0) {
     $shelfNameMap = [];
-    $resShelves = pg_query($conn, "SELECT shelf_id, shelf_name, layout FROM shelves WHERE is_deleted = true");
+    $resShelves = postgres_query($conn, "SELECT shelf_id, shelf_name, layout FROM shelves WHERE is_deleted = true");
     $allShelvesRows = $resShelves ? (pg_fetch_all($resShelves) ?: []) : [];
     foreach ($allShelvesRows as $sRow) {
         $shelfNameMap[(string)$sRow['shelf_id']] = $sRow['shelf_name'];
@@ -93,7 +93,7 @@ if ($tid > 0) {
                LEFT JOIN ticket_import_temp tit ON td.ticket_id = tit.ticket_id AND td.variant_id = tit.variant_id
                WHERE td.ticket_id = $1 AND td.variant_id = $2
                LIMIT 1";
-    $resLoc = pg_query_params($conn, $sqlLoc, [$tid, $vid]);
+    $resLoc = postgres_query_params($conn, $sqlLoc, [$tid, $vid]);
     if ($resLoc && ($locRow = pg_fetch_assoc($resLoc))) {
         $rawJson = !empty($locRow['putaway_locations']) ? $locRow['putaway_locations'] : ($locRow['note'] ?? '');
         $trimmedRaw = is_string($rawJson) ? trim($rawJson) : '';

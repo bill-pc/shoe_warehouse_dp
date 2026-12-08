@@ -20,7 +20,7 @@ class TicketModel
                 FROM users 
                 WHERE role = 'STAFF' AND is_deleted = false AND status = true";
 
-        $result = pg_query($this->conn, $sql);
+        $result = postgres_query($this->conn, $sql);
         return $result ? (pg_fetch_all($result) ?: []) : [];
     }
 
@@ -34,7 +34,7 @@ class TicketModel
                 FROM categories 
                 WHERE is_deleted = false AND status = true";
 
-        $result = pg_query($this->conn, $sql);
+        $result = postgres_query($this->conn, $sql);
         return $result ? (pg_fetch_all($result) ?: []) : [];
     }
 
@@ -48,7 +48,7 @@ class TicketModel
                 FROM products 
                 WHERE category_id = $1 AND is_deleted = false";
 
-        $result = pg_query_params($this->conn, $sql, [$brand_id]);
+        $result = postgres_query_params($this->conn, $sql, [$brand_id]);
         return $result ? (pg_fetch_all($result) ?: []) : [];
     }
 
@@ -70,7 +70,7 @@ class TicketModel
                 FROM tickets
                 WHERE ticket_code ~ ('^' || $1 || '[0-9]+$')";
 
-        $result = pg_query_params($this->conn, $sql, [$prefix]);
+        $result = postgres_query_params($this->conn, $sql, [$prefix]);
         $row = $result ? pg_fetch_assoc($result) : ['next_id' => 1];
 
         return $prefix . str_pad((string)($row['next_id'] ?? 1), 4, '0', STR_PAD_LEFT);
@@ -82,7 +82,7 @@ class TicketModel
     public function getOwners()
     {
         $sql = "SELECT user_id, full_name FROM users WHERE UPPER(role) = 'OWNER' AND status = true AND is_deleted = false ORDER BY full_name ASC";
-        $res = pg_query($this->conn, $sql);
+        $res = postgres_query($this->conn, $sql);
         return $res ? (pg_fetch_all($res) ?: []) : [];
     }
 
@@ -92,7 +92,7 @@ class TicketModel
     public function getSuppliers()
     {
         $sql = "SELECT supplier_id, supplier_name, address FROM suppliers WHERE is_deleted = false AND COALESCE(status, true) = true ORDER BY supplier_name ASC";
-        $res = pg_query($this->conn, $sql);
+        $res = postgres_query($this->conn, $sql);
         return $res ? (pg_fetch_all($res) ?: []) : [];
     }
 
@@ -110,7 +110,7 @@ class TicketModel
                   AND t.status = 'Đã thanh toán'
                   AND t.staff_id IS NULL
                 ORDER BY t.created_at DESC";
-        $res = pg_query($this->conn, $sql);
+        $res = postgres_query($this->conn, $sql);
         return $res ? (pg_fetch_all($res) ?: []) : [];
     }
 
@@ -131,7 +131,7 @@ class TicketModel
                   AND ticket_type = 'IMPORT'
                   AND status = 'Đã thanh toán'
                   AND is_deleted = false";
-        $res = pg_query_params($this->conn, $sql, [trim($new_ticket_code), trim($batch_code), (int)$staff_id, (int)$request_ticket_id, $noteTrim]);
+        $res = postgres_query_params($this->conn, $sql, [trim($new_ticket_code), trim($batch_code), (int)$staff_id, (int)$request_ticket_id, $noteTrim]);
         return $res && pg_affected_rows($res) > 0;
     }
 
@@ -151,7 +151,7 @@ class TicketModel
                 FROM tickets 
                 WHERE batch_code LIKE $2";
 
-        $result = pg_query_params($this->conn, $sql, [$prefix, $prefix . '%']);
+        $result = postgres_query_params($this->conn, $sql, [$prefix, $prefix . '%']);
         $row = pg_fetch_assoc($result);
 
         return $prefix . str_pad($row['next_id'], 3, '0', STR_PAD_LEFT);
@@ -169,7 +169,7 @@ class TicketModel
                 FROM tickets
                 WHERE batch_code ~ ('^' || $1 || '[0-9]+$')";
 
-        $result = pg_query_params($this->conn, $sql, [$prefix]);
+        $result = postgres_query_params($this->conn, $sql, [$prefix]);
         $row = $result ? pg_fetch_assoc($result) : ['next_id' => 1];
 
         return $prefix . str_pad((string)($row['next_id'] ?? 1), 3, '0', STR_PAD_LEFT);
@@ -195,7 +195,7 @@ class TicketModel
                 WHERE pv.is_deleted = false AND p.is_deleted = false AND c.is_deleted = false
                 ORDER BY pv.stock ASC";
 
-        $result = pg_query($this->conn, $sql);
+        $result = postgres_query($this->conn, $sql);
         $rows = $result ? (pg_fetch_all($result) ?: []) : [];
 
         $suggestions = [];
@@ -239,7 +239,7 @@ class TicketModel
                     WHERE pv.product_id = $1 AND pv.is_deleted = false";
         }
 
-        $result = pg_query_params($this->conn, $sql, [$product_id]);
+        $result = postgres_query_params($this->conn, $sql, [$product_id]);
         $rows = $result ? (pg_fetch_all($result) ?: []) : [];
 
         foreach ($rows as &$row) {
@@ -266,7 +266,7 @@ class TicketModel
 
         // Nếu có supplier_id mà chưa có supplier_name -> tự tra cứu tên NCC từ bảng suppliers
         if ($supplier_id_param !== null && $supplierParam === null) {
-            $resSup = pg_query_params($this->conn, "SELECT supplier_name FROM suppliers WHERE supplier_id = $1 LIMIT 1", [$supplier_id_param]);
+            $resSup = postgres_query_params($this->conn, "SELECT supplier_name FROM suppliers WHERE supplier_id = $1 LIMIT 1", [$supplier_id_param]);
             if ($resSup && ($supRow = pg_fetch_assoc($resSup))) {
                 $supplierParam = $supRow['supplier_name'];
             }
@@ -274,12 +274,12 @@ class TicketModel
 
         $requestCodeParam = ($type === 'IMPORT' && strpos(trim($ticket_code), 'DNPN-') === 0) ? trim($ticket_code) : null;
 
-        pg_query($this->conn, "BEGIN");
+        postgres_query($this->conn, "BEGIN");
 
         try {
             $sqlMaster = "INSERT INTO tickets (ticket_code, request_code, batch_code, ticket_type, status, manager_id, staff_id, supplier_id, supplier_name, note, approved_id) 
                           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING ticket_id";
-            $resMaster = pg_query_params($this->conn, $sqlMaster, [
+            $resMaster = postgres_query_params($this->conn, $sqlMaster, [
                 trim($ticket_code),
                 $requestCodeParam,
                 trim($batch_code),
@@ -298,7 +298,7 @@ class TicketModel
                 if ($type === 'EXPORT') {
                     $checkSql = "SELECT (stock - COALESCE(reserved_stock, 0)) AS available_stock 
                                  FROM product_variants WHERE variant_id = $1 FOR UPDATE";
-                    $resCheck = pg_query_params($this->conn, $checkSql, [$item['variant_id']]);
+                    $resCheck = postgres_query_params($this->conn, $checkSql, [$item['variant_id']]);
                     $avail = pg_fetch_result($resCheck, 0, 'available_stock');
 
                     if ($item['quantity'] > $avail) {
@@ -307,18 +307,18 @@ class TicketModel
                 }
 
                 $sqlDetail = "INSERT INTO ticket_details (ticket_id, variant_id, quantity) VALUES ($1, $2, $3)";
-                pg_query_params($this->conn, $sqlDetail, [$ticket_id, $item['variant_id'], $item['quantity']]);
+                postgres_query_params($this->conn, $sqlDetail, [$ticket_id, $item['variant_id'], $item['quantity']]);
 
                 if ($type === 'EXPORT') {
                     $sqlReserve = "UPDATE product_variants SET reserved_stock = reserved_stock + $1 WHERE variant_id = $2";
-                    pg_query_params($this->conn, $sqlReserve, [$item['quantity'], $item['variant_id']]);
+                    postgres_query_params($this->conn, $sqlReserve, [$item['quantity'], $item['variant_id']]);
                 }
             }
 
-            pg_query($this->conn, "COMMIT");
+            postgres_query($this->conn, "COMMIT");
             return true;
         } catch (Exception $e) {
-            pg_query($this->conn, "ROLLBACK");
+            postgres_query($this->conn, "ROLLBACK");
             if ($e->getMessage() === 'out_of_stock') {
                 return 'out_of_stock';
             }
@@ -333,7 +333,7 @@ class TicketModel
     public function updateApproverInTicket($ticket_id, $new_approved_id)
     {
         $sql = "UPDATE requests SET approved_id = $1 WHERE request_id = $2 AND status = 'Chờ duyệt' AND is_deleted = false";
-        $res = pg_query_params($this->conn, $sql, [(int)$new_approved_id, (int)$ticket_id]);
+        $res = postgres_query_params($this->conn, $sql, [(int)$new_approved_id, (int)$ticket_id]);
         return $res && pg_affected_rows($res) > 0;
     }
 
@@ -367,7 +367,7 @@ class TicketModel
 
         $sql .= " ORDER BY t.created_at DESC";
 
-        $result = pg_query_params($this->conn, $sql, $params);
+        $result = postgres_query_params($this->conn, $sql, $params);
         return $result ? (pg_fetch_all($result) ?: []) : [];
     }
 
@@ -380,7 +380,7 @@ class TicketModel
     {
         // 1. Lấy staff_id và status hiện tại để kiểm tra an toàn
         $sqlGet = "SELECT staff_id, status FROM tickets WHERE ticket_id = $1 AND is_deleted = false";
-        $resGet = pg_query_params($this->conn, $sqlGet, [$ticket_id]);
+        $resGet = postgres_query_params($this->conn, $sqlGet, [$ticket_id]);
         $row = $resGet ? pg_fetch_assoc($resGet) : null;
         if (!$row) return false;
 
@@ -397,12 +397,12 @@ class TicketModel
             $sql = "UPDATE tickets 
                     SET staff_id = $1, note = $2 
                     WHERE ticket_id = $3 AND status IN ('Chờ xử lý', 'Chờ nhập hàng', 'Tạm ngừng') AND is_deleted = false";
-            $result = pg_query_params($this->conn, $sql, [$new_staff_id, $note, $ticket_id]);
+            $result = postgres_query_params($this->conn, $sql, [$new_staff_id, $note, $ticket_id]);
         } else {
             $sql = "UPDATE tickets 
                     SET staff_id = $1 
                     WHERE ticket_id = $2 AND status IN ('Chờ xử lý', 'Chờ nhập hàng', 'Tạm ngừng') AND is_deleted = false";
-            $result = pg_query_params($this->conn, $sql, [$new_staff_id, $ticket_id]);
+            $result = postgres_query_params($this->conn, $sql, [$new_staff_id, $ticket_id]);
         }
 
         // Trả về staff_id cũ CHỈ KHI thực sự có dòng trong CSDL được cập nhật thành công
@@ -416,10 +416,10 @@ class TicketModel
      */
     public function softDeleteTicket($ticket_id)
     {
-        pg_query($this->conn, "BEGIN");
+        postgres_query($this->conn, "BEGIN");
         try {
             $checkSql = "SELECT staff_id, ticket_type FROM tickets WHERE ticket_id = $1 AND status = 'Chờ xử lý' AND is_deleted = false";
-            $resCheck = pg_query_params($this->conn, $checkSql, [$ticket_id]);
+            $resCheck = postgres_query_params($this->conn, $checkSql, [$ticket_id]);
 
             if ($row = pg_fetch_assoc($resCheck)) {
                 $staff_id = $row['staff_id'];
@@ -427,23 +427,23 @@ class TicketModel
                 if ($row['ticket_type'] === 'EXPORT') {
                     $details = $this->getTicketDetails($ticket_id);
                     foreach ($details as $item) {
-                        pg_query_params($this->conn, "UPDATE product_variants SET reserved_stock = reserved_stock - $1 WHERE variant_id = $2", [$item['quantity'], $item['variant_id']]);
+                        postgres_query_params($this->conn, "UPDATE product_variants SET reserved_stock = reserved_stock - $1 WHERE variant_id = $2", [$item['quantity'], $item['variant_id']]);
                     }
                 }
 
                 $sql = "UPDATE tickets SET is_deleted = true WHERE ticket_id = $1 AND status = 'Chờ xử lý'";
-                $result = pg_query_params($this->conn, $sql, [$ticket_id]);
+                $result = postgres_query_params($this->conn, $sql, [$ticket_id]);
                 $affected = pg_affected_rows($result);
 
-                pg_query($this->conn, "COMMIT");
+                postgres_query($this->conn, "COMMIT");
 
                 return ($result && $affected > 0) ? $staff_id : false;
             }
 
-            pg_query($this->conn, "ROLLBACK");
+            postgres_query($this->conn, "ROLLBACK");
             return false;
         } catch (Exception $e) {
-            pg_query($this->conn, "ROLLBACK");
+            postgres_query($this->conn, "ROLLBACK");
             return false;
         }
     }
@@ -485,13 +485,13 @@ class TicketModel
                 LEFT JOIN ticket_import_temp tit ON td.ticket_id = tit.ticket_id AND td.variant_id = tit.variant_id
                 WHERE td.ticket_id = $1";
 
-        $result = pg_query_params($this->conn, $sql, [$ticket_id]);
+        $result = postgres_query_params($this->conn, $sql, [$ticket_id]);
         $items = $result ? (pg_fetch_all($result) ?: []) : [];
 
         // Map shelf_id -> shelf_name và quét vị trí lưu kho theo ticket_id trong shelves.layout (cho phiếu nhập đã hoàn tất)
         $shelfNameMap = [];
         $shelfLocsByVariant = [];
-        $resShelves = pg_query($this->conn, "SELECT shelf_id, shelf_name, layout FROM shelves");
+        $resShelves = postgres_query($this->conn, "SELECT shelf_id, shelf_name, layout FROM shelves");
         if ($resShelves) {
             while ($sRow = pg_fetch_assoc($resShelves)) {
                 $sName = $sRow['shelf_name'];
@@ -521,7 +521,7 @@ class TicketModel
                           FROM ticket_details td 
                           JOIN product_variants pv ON td.variant_id = pv.variant_id
                           WHERE td.ticket_id = $1 AND pv.product_id = $2 AND pv.variant_id != $3";
-            $resOthers = pg_query_params($this->conn, $sqlOthers, [$ticket_id, $item['product_id'], $item['variant_id']]);
+            $resOthers = postgres_query_params($this->conn, $sqlOthers, [$ticket_id, $item['product_id'], $item['variant_id']]);
             $item['other_variants'] = $resOthers ? (pg_fetch_all($resOthers) ?: []) : [];
 
             // Chuẩn hóa danh sách vị trí kệ cố định tại thời điểm lưu phiếu:
@@ -573,7 +573,7 @@ class TicketModel
             WHERE staff_id = $1 AND status IN ('Chờ xử lý', 'Chờ nhập hàng', 'Tạm ngừng', 'Đang xử lý', 'Chờ lập biên bản') AND is_deleted = false 
             GROUP BY ticket_type";
 
-        $result = pg_query_params($this->conn, $sql, [$staff_id]);
+        $result = postgres_query_params($this->conn, $sql, [$staff_id]);
         $counts = ['IMPORT' => 0, 'EXPORT' => 0];
 
         if ($result) {
@@ -602,7 +602,7 @@ class TicketModel
                 WHERE ticket_id = $2
                   AND is_deleted = false
                   AND status NOT IN ('Chờ lập biên bản', 'Đã hoàn thành', 'Đã nhập')";
-        return pg_query_params($this->conn, $sql, [$vnStatus, $ticket_id]);
+        return postgres_query_params($this->conn, $sql, [$vnStatus, $ticket_id]);
     }
 
     /**
@@ -634,7 +634,7 @@ class TicketModel
 
         $sql .= " ORDER BY created_at DESC";
 
-        $result = pg_query_params($this->conn, $sql, $params);
+        $result = postgres_query_params($this->conn, $sql, $params);
         return $result ? (pg_fetch_all($result) ?: []) : [];
     }
 }

@@ -57,9 +57,9 @@ class UserModel
         $sql .= " ORDER BY user_id ASC";
 
         if (empty($params)) {
-            $result = pg_query($this->conn, $sql);
+            $result = postgres_query($this->conn, $sql);
         } else {
-            $result = pg_query_params($this->conn, $sql, $params);
+            $result = postgres_query_params($this->conn, $sql, $params);
         }
 
         return $result ? pg_fetch_all($result) : [];
@@ -72,7 +72,7 @@ class UserModel
     public function checkUserIdExists($user_id)
     {
         $sql = "SELECT user_id FROM users WHERE user_id = $1";
-        $result = pg_query_params($this->conn, $sql, [intval($user_id)]);
+        $result = postgres_query_params($this->conn, $sql, [intval($user_id)]);
         if ($result && pg_num_rows($result) > 0) {
             return true;
         }
@@ -96,7 +96,7 @@ class UserModel
         // Chuyển đổi boolean sang chuỗi 'true'/'false' cho PostgreSQL
         $status_db = $data['status'] ? 'true' : 'false';
 
-        $result = pg_query_params($this->conn, $sql, [
+        $result = postgres_query_params($this->conn, $sql, [
             $random_id,
             trim($data['full_name']),
             $password_hash,
@@ -113,7 +113,7 @@ class UserModel
     public function deleteUser($user_id)
     {
         $sql = "UPDATE users SET is_deleted = true WHERE user_id = $1";
-        return pg_query_params($this->conn, $sql, [$user_id]);
+        return postgres_query_params($this->conn, $sql, [$user_id]);
     }
 
     // cập nhật trạng thái (manager)
@@ -123,7 +123,7 @@ class UserModel
         $status_db = ($status === true || $status === 'true' || $status === 'on') ? 'true' : 'false';
 
         $sql = "UPDATE users SET status = $1 WHERE user_id = $2 AND is_deleted = false";
-        return pg_query_params($this->conn, $sql, [$status_db, $user_id]);
+        return postgres_query_params($this->conn, $sql, [$status_db, $user_id]);
     }
 
     // Lấy 1 nhân viên theo ID
@@ -133,7 +133,7 @@ class UserModel
                 FROM users 
                 WHERE user_id = $1 AND is_deleted = false";
 
-        $result = pg_query_params($this->conn, $sql, [intval($user_id)]);
+        $result = postgres_query_params($this->conn, $sql, [intval($user_id)]);
 
         if ($result && pg_num_rows($result) > 0) {
             return pg_fetch_assoc($result);
@@ -167,7 +167,7 @@ class UserModel
         // Cập nhật lại session full_name để hiển thị chính xác ngay trên UI
         $_SESSION['full_name'] = $fullName;
 
-        return pg_query_params($this->conn, $sql, $params);
+        return postgres_query_params($this->conn, $sql, $params);
     }
 
 
@@ -175,7 +175,7 @@ class UserModel
     public function verifyOldPassword($user_id, $old_password)
     {
         $sql = "SELECT password_hash FROM users WHERE user_id = $1";
-        $result = pg_query_params($this->conn, $sql, [$user_id]);
+        $result = postgres_query_params($this->conn, $sql, [$user_id]);
         $user = pg_fetch_assoc($result);
 
         if ($user && password_verify($old_password, $user['password_hash'])) {
