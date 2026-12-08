@@ -32,7 +32,11 @@ class AuthController
             if (password_verify($password, $user['password_hash'])) {
 
 
-                session_start();
+                if (session_status() !== PHP_SESSION_ACTIVE) {
+                    require_once __DIR__ . '/../../config/session.php';
+                    app_start_session();
+                }
+                session_regenerate_id(true);
                 $_SESSION['user_id'] = $user['user_id'];
                 $_SESSION['full_name'] = $user['full_name'];
                 $_SESSION['role'] = $user['role'];

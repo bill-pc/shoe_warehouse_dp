@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../ai_services/VisionService.php';
+require_once __DIR__ . '/../services/StorageService.php';
 
 class ProductController
 {
@@ -163,6 +164,11 @@ class ProductController
      */
     public function managerAddProduct()
     {
+        if (!(new StorageService())->uploadsEnabled()) {
+            $_SESSION['error'] = 'Tải ảnh chưa được cấu hình cho môi trường này.';
+            header('Location: index.php?page=products');
+            exit;
+        }
         $this->checkManager(); // Chặn Staff truy cập
 
         if (isset($_POST['btn_manager_add']) && isset($_FILES['master_image'])) {

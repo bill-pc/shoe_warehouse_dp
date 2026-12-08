@@ -49,6 +49,10 @@ class ImportWorkflowController
 
     private function handleDocumentUpload(string $fieldName, string $prefix = 'DOC'): ?array
     {
+        require_once __DIR__ . '/../services/StorageService.php';
+        if (!(new StorageService())->uploadsEnabled()) {
+            return ['error' => 'Tải tệp chưa được cấu hình cho môi trường này.'];
+        }
         if (!isset($_FILES[$fieldName]) || $_FILES[$fieldName]['error'] === UPLOAD_ERR_NO_FILE) {
             return null;
         }

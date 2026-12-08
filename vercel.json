@@ -6,6 +6,8 @@
     }
   },
   "routes": [
+    { "src": "/assets/(.*)", "dest": "/public/assets/$1" },
+    { "src": "/check_QR.php", "dest": "/api/check_QR.php" },
     { "handle": "filesystem" },
     { "src": "/(.*)", "dest": "/api/index.php" }
   ]
