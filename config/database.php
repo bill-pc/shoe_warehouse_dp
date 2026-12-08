@@ -3,7 +3,7 @@ require_once __DIR__ . '/postgres.php';
 
 function getConnection() {
     $error = '';
-    $connection = postgres_connect($error);
+    $connection = postgres_connect($error, true);
     if (!$connection) {
         postgres_log_connection_failure('application database connection', $error);
         throw new RuntimeException('Database connection failed. Check environment configuration and network access.');
@@ -13,4 +13,11 @@ function getConnection() {
     return $connection;
 }
 
-function closeConnection($connection) { if ($connection) pg_close($connection); }
+function closeConnection($connection): void {
+    if (!$connection) return;
+    try {
+        pg_close($connection);
+    } catch (Throwable $exception) {
+        error_log('PostgreSQL application connection close failed: ' . postgres_sanitize_error($exception->getMessage()));
+    }
+}
