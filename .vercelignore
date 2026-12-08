@@ -1,0 +1,8 @@
+vendor/
+.env
+public/uploads/
+ai_services/models/
+csdl/backup*.sql
+csdl/pre_restore*.sql
+csdl/*.log
+public/img_test/*_files/
