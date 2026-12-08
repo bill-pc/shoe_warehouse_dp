@@ -1,22 +1,30 @@
 <?php
-require_once __DIR__ . '/env.php';
+require_once __DIR__ . '/postgres.php';
 
 final class PostgresSessionHandler implements SessionHandlerInterface
 {
-    private $connection;
+    private $connection = null;
+    private bool $connectionAttempted = false;
+
     private function connection() {
-        if ($this->connection) return $this->connection;
-        $url = env('DATABASE_URL');
-        $dsn = $url ?: sprintf('host=%s port=%s dbname=%s user=%s password=%s sslmode=%s', env_required('DB_HOST'), env('DB_PORT', '5432'), env_required('DB_NAME'), env_required('DB_USER'), env_required('DB_PASSWORD'), env('DB_SSLMODE', 'require'));
-        $this->connection = @pg_connect($dsn);
+        if ($this->connection !== null || $this->connectionAttempted) return $this->connection;
+        $this->connectionAttempted = true;
+        $error = '';
+        $this->connection = postgres_connect($error);
+        if (!$this->connection) postgres_log_connection_failure('session handler', $error);
         return $this->connection;
     }
+
+    private function logQueryFailure($connection): void {
+        error_log('PostgreSQL session query failed: ' . postgres_sanitize_error((string) pg_last_error($connection)));
+    }
+
     public function open($path, $name): bool { return (bool) $this->connection(); }
     public function close(): bool { if ($this->connection) pg_close($this->connection); return true; }
-    public function read($id): string { $r = pg_query_params($this->connection(), 'SELECT payload FROM sessions WHERE session_id = $1 AND expires_at > NOW()', [$id]); return $r && ($row = pg_fetch_assoc($r)) ? (string) $row['payload'] : ''; }
-    public function write($id, $data): bool { return (bool) pg_query_params($this->connection(), 'INSERT INTO sessions (session_id, payload, expires_at) VALUES ($1, $2, NOW() + INTERVAL \'24 hours\') ON CONFLICT (session_id) DO UPDATE SET payload = EXCLUDED.payload, expires_at = EXCLUDED.expires_at', [$id, $data]); }
-    public function destroy($id): bool { return (bool) pg_query_params($this->connection(), 'DELETE FROM sessions WHERE session_id = $1', [$id]); }
-    public function gc($maxLifetime): int|false { $r = pg_query($this->connection(), 'DELETE FROM sessions WHERE expires_at <= NOW()'); return $r ? pg_affected_rows($r) : false; }
+    public function read($id): string { $connection = $this->connection(); if (!$connection) return ''; $r = pg_query_params($connection, 'SELECT payload FROM sessions WHERE session_id = $1 AND expires_at > NOW()', [$id]); if (!$r) { $this->logQueryFailure($connection); return ''; } return ($row = pg_fetch_assoc($r)) ? (string) $row['payload'] : ''; }
+    public function write($id, $data): bool { $connection = $this->connection(); if (!$connection) return false; $r = pg_query_params($connection, 'INSERT INTO sessions (session_id, payload, expires_at) VALUES ($1, $2, NOW() + INTERVAL \'24 hours\') ON CONFLICT (session_id) DO UPDATE SET payload = EXCLUDED.payload, expires_at = EXCLUDED.expires_at', [$id, $data]); if (!$r) $this->logQueryFailure($connection); return (bool) $r; }
+    public function destroy($id): bool { $connection = $this->connection(); if (!$connection) return false; $r = pg_query_params($connection, 'DELETE FROM sessions WHERE session_id = $1', [$id]); if (!$r) $this->logQueryFailure($connection); return (bool) $r; }
+    public function gc($maxLifetime): int|false { $connection = $this->connection(); if (!$connection) return false; $r = pg_query($connection, 'DELETE FROM sessions WHERE expires_at <= NOW()'); if (!$r) { $this->logQueryFailure($connection); return false; } return pg_affected_rows($r); }
 }
 
 function app_start_session(): void {
