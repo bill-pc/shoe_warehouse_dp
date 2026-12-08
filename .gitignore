@@ -10,11 +10,10 @@ public/img_test/*_files/
 
 # Chặn thư mục chứa bộ não AI 
 ai_services/models/
+ai_services/__pycache__/
 
 public/assets/img_temp
 
 /vendor/
 
 # Chặn các file cấu hình nhạy cảm chứa API Key/Credentials
-config/pusherconfig.php
-config/QRconfig.php

@@ -1,0 +1,26 @@
+name: CI
+on:
+  push:
+    branches: [main, deploy/**]
+  pull_request:
+    branches: [main]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pgsql, curl, mbstring, gd, zip, xml
+          coverage: none
+      - run: composer validate --strict
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: composer audit
+      - run: find . -path ./vendor -prune -o -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: php -r 'foreach (["composer.json", "vercel.json"] as $f) json_decode(file_get_contents($f), true, 512, JSON_THROW_ON_ERROR);'
+      - run: python3 -m py_compile ai_services/*.py
+      - name: Deployment hygiene
+        run: |
+          test -z "$(git ls-files | grep -E '(^|/)\.env$|^vendor/|^public/uploads/|^ai_services/models/|^csdl/(backup|pre_restore).*(sql|log)$')"
+          ! git grep -n -E 'ngrok\.io|D:/Application|C:/xampp|password=[A-Za-z0-9]' -- ':!README.md' ':!public/img_test/**' ':!.github/workflows/ci.yml'

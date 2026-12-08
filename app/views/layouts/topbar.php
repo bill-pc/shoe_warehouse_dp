@@ -161,9 +161,10 @@ $allCategories = $cModel->getAll();
 <script>
     // Chuyển mảng PHP sang JSON để JavaScript sử dụng
     const categoriesList = <?= json_encode($allCategories) ?>;
-    window.QR_BASE_URL = "<?= (require __DIR__ . '/../../../config/QRconfig.php')['BASE_URL'] ?>";
+    window.QR_BASE_URL = <?= json_encode((require __DIR__ . '/../../../config/QRconfig.php')['BASE_URL']) ?>;
     const QR_BASE_URL = window.QR_BASE_URL;
-    const PUSHER_CONFIG = <?= json_encode(require __DIR__ . '/../../../config/pusherconfig.php') ?>;
+    <?php $__pusherConfig = require __DIR__ . '/../../../config/pusherconfig.php'; ?>
+    const PUSHER_CONFIG = <?= json_encode(['enabled' => $__pusherConfig['enabled'], 'key' => $__pusherConfig['key'], 'cluster' => $__pusherConfig['cluster']]) ?>;
     const STOCK_CONFIG = <?= json_encode(require __DIR__ . '/../../../config/stockconfig.php') ?>;
 </script>
 

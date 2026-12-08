@@ -1,66 +1,26 @@
 <?php
-// app/ai_services/VisionService.php
+require_once __DIR__ . '/../config/env.php';
 
 class VisionService
 {
-    /**
-     * Gọi Flask API (đang chạy ngầm) để chuyển đổi Ảnh thành Vector AI 512 chiều
-     */
-    public function generateVector($imagePath)
+    public function isEnabled(): bool { return env_bool('AI_ENABLED', false) && (string) env('VISION_API_URL', '') !== ''; }
+    public function generateVector(string $imagePath): array
     {
-        // 1. Chuyển đường dẫn ảnh sang đường dẫn tuyệt đối
-        $fullImagePath = realpath($imagePath);
-
-        if (!$fullImagePath || !file_exists($fullImagePath)) {
-            return ["status" => "error", "message" => "Không tìm thấy ảnh tại: " . $imagePath];
-        }
-
-        // 2. Cấu hình gọi API sang Flask (Python)
-        $url = 'http://127.0.0.1:5000/scan';
-        $data = array('image_path' => $fullImagePath);
-        $payload = json_encode($data);
-
-        // Khởi tạo cURL
-        $ch = curl_init($url);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, array(
-            'Content-Type: application/json',
-            'Content-Length: ' . strlen($payload)
-        ));
-
-        // Timeout 90 giây để đủ thời gian cho AI bóc tách nền và trích xuất Vector
-        curl_setopt($ch, CURLOPT_TIMEOUT, 90);
-
-        // Thực thi gọi API
+        if (!$this->isEnabled()) return ['status' => 'disabled', 'message' => 'AI is not configured for this environment.'];
+        $file = realpath($imagePath);
+        if ($file === false || !is_file($file)) return ['status' => 'error', 'message' => 'Image file was not found.'];
+        $mime = mime_content_type($file) ?: '';
+        if (!str_starts_with($mime, 'image/')) return ['status' => 'error', 'message' => 'Unsupported image type.'];
+        $ch = curl_init(rtrim((string) env('VISION_API_URL'), '/') . '/scan');
+        $headers = [];
+        $token = (string) env('VISION_API_TOKEN', '');
+        if ($token !== '') $headers[] = 'Authorization: Bearer ' . $token;
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => ['image' => new CURLFile($file, $mime, basename($file))], CURLOPT_HTTPHEADER => $headers, CURLOPT_TIMEOUT => max(1, (int) env('VISION_API_TIMEOUT', '60'))]);
         $result = curl_exec($ch);
-        $httpcode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $error = curl_error($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
-
-        // 3. Xử lý kết quả trả về
-        if ($result === false) {
-            return [
-                "status" => "error",
-                "message" => "Không kết nối được tới AI Server. Bạn đã chạy 'python api_vector.py' chưa? Lỗi: " . $error
-            ];
-        }
-
-        if ($httpcode !== 200) {
-            return [
-                "status" => "error",
-                "message" => "AI Server báo lỗi (Code $httpcode): " . substr($result, 0, 100)
-            ];
-        }
-
-
-        $decodedResponse = json_decode($result, true);
-
-        if (json_last_error() === JSON_ERROR_NONE && isset($decodedResponse['status'])) {
-            return $decodedResponse; // Trả thẳng kết quả {"status": "success", "vector": [...]} về cho Controller
-        }
-
-        return ["status" => "error", "message" => "Dữ liệu AI trả về bị lỗi định dạng."];
+        if ($result === false || $code < 200 || $code >= 300) return ['status' => 'error', 'message' => 'AI service is unavailable.'];
+        $decoded = json_decode($result, true);
+        return is_array($decoded) ? $decoded : ['status' => 'error', 'message' => 'AI returned an invalid response.'];
     }
 }

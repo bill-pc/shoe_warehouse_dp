@@ -1,6 +1,7 @@
 <?php
 ob_start(); // BỔ SUNG QUAN TRỌNG: Ngăn chặn lỗi header
-session_start();
+require_once __DIR__ . '/../config/session.php';
+app_start_session();
 
 // 1. XỬ LÝ AJAX TẠI ĐÂY (TRƯỚC KHI HIỆN GIAO DIỆN)
 

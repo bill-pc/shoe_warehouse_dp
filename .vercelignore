@@ -2,6 +2,7 @@ vendor/
 .env
 public/uploads/
 ai_services/models/
+ai_services/__pycache__/
 csdl/backup*.sql
 csdl/pre_restore*.sql
 csdl/*.log
