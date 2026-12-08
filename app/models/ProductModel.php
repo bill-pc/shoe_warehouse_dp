@@ -26,7 +26,7 @@ class ProductModel
                 FROM products 
                 WHERE category_id = $1 AND is_deleted = false 
                 ORDER BY product_id DESC";
-        $result = pg_query_params($this->conn, $sql, [$category_id]);
+        $result = postgres_query_params($this->conn, $sql, [$category_id]);
         return $result ? pg_fetch_all($result) : [];
     }
 
@@ -36,7 +36,7 @@ class ProductModel
     public function getCategoryName($category_id)
     {
         $sql = "SELECT category_name FROM categories WHERE category_id = $1";
-        $result = pg_query_params($this->conn, $sql, [$category_id]);
+        $result = postgres_query_params($this->conn, $sql, [$category_id]);
         $row = pg_fetch_assoc($result);
         return $row ? $row['category_name'] : 'Sản phẩm';
     }
@@ -48,7 +48,7 @@ class ProductModel
     public function hasVariants($product_id)
     {
         $sql = "SELECT COUNT(*) as cnt FROM product_variants WHERE product_id = $1 AND is_deleted = false";
-        $result = pg_query_params($this->conn, $sql, [(int)$product_id]);
+        $result = postgres_query_params($this->conn, $sql, [(int)$product_id]);
         if ($result) {
             $row = pg_fetch_assoc($result);
             return (int)$row['cnt'] > 0;
@@ -62,11 +62,11 @@ class ProductModel
      */
     public function delete($product_id)
     {
-        pg_query($this->conn, "BEGIN");
+        postgres_query($this->conn, "BEGIN");
         try {
             // 1. Lấy danh sách các variant_id thuộc sản phẩm này để dọn kệ kho
             $sqlGetVariants = "SELECT variant_id FROM product_variants WHERE product_id = $1 AND is_deleted = false";
-            $resVariants = pg_query_params($this->conn, $sqlGetVariants, [(int)$product_id]);
+            $resVariants = postgres_query_params($this->conn, $sqlGetVariants, [(int)$product_id]);
 
             if ($resVariants) {
                 while ($row = pg_fetch_assoc($resVariants)) {
@@ -78,16 +78,16 @@ class ProductModel
 
             // 2. Xóa mềm toàn bộ biến thể con thuộc sản phẩm mẹ này (đặt status = false)
             $sqlDeleteVariants = "UPDATE product_variants SET is_deleted = true, status = false WHERE product_id = $1";
-            pg_query_params($this->conn, $sqlDeleteVariants, [(int)$product_id]);
+            postgres_query_params($this->conn, $sqlDeleteVariants, [(int)$product_id]);
 
             // 3. Xóa mềm chính sản phẩm mẹ (đặt status = false)
             $sqlDeleteProduct = "UPDATE products SET is_deleted = true, status = false WHERE product_id = $1";
-            pg_query_params($this->conn, $sqlDeleteProduct, [(int)$product_id]);
+            postgres_query_params($this->conn, $sqlDeleteProduct, [(int)$product_id]);
 
-            pg_query($this->conn, "COMMIT");
+            postgres_query($this->conn, "COMMIT");
             return true;
         } catch (Exception $e) {
-            pg_query($this->conn, "ROLLBACK");
+            postgres_query($this->conn, "ROLLBACK");
             return false;
         }
     }
@@ -98,20 +98,20 @@ class ProductModel
      */
     public function updateStatus($product_id, $new_status)
     {
-        pg_query($this->conn, "BEGIN");
+        postgres_query($this->conn, "BEGIN");
         try {
             // 1. Cập nhật trạng thái toàn bộ biến thể con thuộc sản phẩm này
             $sqlVariants = "UPDATE product_variants SET status = $1 WHERE product_id = $2";
-            pg_query_params($this->conn, $sqlVariants, [$new_status, $product_id]);
+            postgres_query_params($this->conn, $sqlVariants, [$new_status, $product_id]);
 
             // 2. Cập nhật trạng thái sản phẩm mẹ
             $sqlProduct = "UPDATE products SET status = $1 WHERE product_id = $2";
-            pg_query_params($this->conn, $sqlProduct, [$new_status, $product_id]);
+            postgres_query_params($this->conn, $sqlProduct, [$new_status, $product_id]);
 
-            pg_query($this->conn, "COMMIT");
+            postgres_query($this->conn, "COMMIT");
             return true;
         } catch (Exception $e) {
-            pg_query($this->conn, "ROLLBACK");
+            postgres_query($this->conn, "ROLLBACK");
             return false;
         }
     }
@@ -121,22 +121,22 @@ class ProductModel
      */
     public function updateStatusByCategory($category_id, $new_status)
     {
-        pg_query($this->conn, "BEGIN");
+        postgres_query($this->conn, "BEGIN");
         try {
             // 1. Cập nhật trạng thái toàn bộ biến thể thuộc các sản phẩm của hãng này
             $sqlVariants = "UPDATE product_variants 
                             SET status = $1 
                             WHERE product_id IN (SELECT product_id FROM products WHERE category_id = $2)";
-            pg_query_params($this->conn, $sqlVariants, [$new_status, $category_id]);
+            postgres_query_params($this->conn, $sqlVariants, [$new_status, $category_id]);
 
             // 2. Cập nhật trạng thái toàn bộ sản phẩm thuộc hãng này
             $sqlProducts = "UPDATE products SET status = $1 WHERE category_id = $2";
-            pg_query_params($this->conn, $sqlProducts, [$new_status, $category_id]);
+            postgres_query_params($this->conn, $sqlProducts, [$new_status, $category_id]);
 
-            pg_query($this->conn, "COMMIT");
+            postgres_query($this->conn, "COMMIT");
             return true;
         } catch (Exception $e) {
-            pg_query($this->conn, "ROLLBACK");
+            postgres_query($this->conn, "ROLLBACK");
             return false;
         }
     }
@@ -153,8 +153,28 @@ class ProductModel
             JOIN products p ON v.product_id = p.product_id
             WHERE v.product_id = $1 AND v.is_deleted = false 
             ORDER BY v.size ASC";
-        $result = pg_query_params($this->conn, $sql, [$product_id]);
+        $result = postgres_query_params($this->conn, $sql, [$product_id]);
         return $result ? pg_fetch_all($result) : [];
+    }
+
+    /** @return array<int, array<int, array<string, mixed>>> */
+    public function getVariantsByProductIds(array $productIds): array
+    {
+        $productIds = array_values(array_unique(array_map('intval', $productIds)));
+        if ($productIds === []) return [];
+
+        $sql = "SELECT v.product_id, v.variant_id, v.sku, v.size, v.color, v.stock, v.status as variant_status,
+                       p.product_name, p.product_image
+                FROM product_variants v
+                JOIN products p ON v.product_id = p.product_id
+                WHERE v.product_id = ANY($1::int[]) AND v.is_deleted = false
+                ORDER BY v.product_id, v.size ASC";
+        $result = postgres_query_params($this->conn, $sql, ['{' . implode(',', $productIds) . '}']);
+        $variantsByProduct = [];
+        foreach (($result ? pg_fetch_all($result) : []) ?: [] as $variant) {
+            $variantsByProduct[(int) $variant['product_id']][] = $variant;
+        }
+        return $variantsByProduct;
     }
 
     /**
@@ -172,7 +192,7 @@ class ProductModel
                OR v.color ILIKE $1)
                AND p.is_deleted = false
             LIMIT 8";
-        $result = pg_query_params($this->conn, $sql, [$keyword]);
+        $result = postgres_query_params($this->conn, $sql, [$keyword]);
         return $result ? pg_fetch_all($result) : [];
     }
 
@@ -184,7 +204,7 @@ class ProductModel
         $sql = "INSERT INTO products (product_name, category_id, product_image, created_by, status, is_deleted, created_at) 
             VALUES ($1, $2, $3, $4, 't', false, NOW()) 
             RETURNING product_id";
-        $result = pg_query_params($this->conn, $sql, [$name, (int)$category_id, $image, (int)$user_id]);
+        $result = postgres_query_params($this->conn, $sql, [$name, (int)$category_id, $image, (int)$user_id]);
         if ($result) {
             $row = pg_fetch_assoc($result);
             return $row['product_id'];
@@ -199,7 +219,7 @@ class ProductModel
     {
         $sql = "INSERT INTO product_variants (product_id, size, color, stock, sku) 
             VALUES ($1, $2, $3, $4, $5)";
-        return pg_query_params($this->conn, $sql, [(int)$product_id, (int)$size, $color, (int)$stock, $sku]);
+        return postgres_query_params($this->conn, $sql, [(int)$product_id, (int)$size, $color, (int)$stock, $sku]);
     }
 
     /**
@@ -217,7 +237,7 @@ class ProductModel
             AND p.is_deleted = false 
             LIMIT 1";
         $cleanModelName = str_replace('"', '', $modelName);
-        $res = pg_query_params($this->conn, $sql, ["%$cleanModelName%", "%$brandName%"]);
+        $res = postgres_query_params($this->conn, $sql, ["%$cleanModelName%", "%$brandName%"]);
         return $res ? pg_fetch_assoc($res) : null;
     }
 
@@ -228,7 +248,7 @@ class ProductModel
     {
         $sql = "SELECT color FROM product_variants 
             WHERE product_id = $1 AND color ILIKE $2 AND is_deleted = false LIMIT 1";
-        $res = pg_query_params($this->conn, $sql, [$product_id, $color]);
+        $res = postgres_query_params($this->conn, $sql, [$product_id, $color]);
         return (bool)pg_fetch_assoc($res);
     }
 
@@ -239,7 +259,7 @@ class ProductModel
     {
         $sql = "SELECT variant_id, stock FROM product_variants 
             WHERE product_id = $1 AND size = $2 AND color ILIKE $3 AND is_deleted = false LIMIT 1";
-        $res = pg_query_params($this->conn, $sql, [(int)$product_id, (int)$size, $color]);
+        $res = postgres_query_params($this->conn, $sql, [(int)$product_id, (int)$size, $color]);
         return $res ? pg_fetch_assoc($res) : null;
     }
 
@@ -249,7 +269,7 @@ class ProductModel
     public function addStock($variant_id, $quantity)
     {
         $sql = "UPDATE product_variants SET stock = stock + $1 WHERE variant_id = $2";
-        return pg_query_params($this->conn, $sql, [(int)$quantity, (int)$variant_id]);
+        return postgres_query_params($this->conn, $sql, [(int)$quantity, (int)$variant_id]);
     }
 
     /**
@@ -260,7 +280,7 @@ class ProductModel
         $sql = "SELECT DISTINCT color FROM product_variants 
             WHERE product_id = $1 AND is_deleted = false 
             ORDER BY color ASC";
-        $result = pg_query_params($this->conn, $sql, [(int)$product_id]);
+        $result = postgres_query_params($this->conn, $sql, [(int)$product_id]);
         return $result ? pg_fetch_all($result) : [];
     }
 
@@ -275,7 +295,7 @@ class ProductModel
         $sql = "UPDATE products SET image_embedding = $1 WHERE product_id = $2";
 
         // Thực thi query với tham số an toàn
-        $result = pg_query_params($this->conn, $sql, [$vectorString, (int)$product_id]);
+        $result = postgres_query_params($this->conn, $sql, [$vectorString, (int)$product_id]);
 
         return $result ? true : false;
     }
@@ -314,7 +334,7 @@ class ProductModel
                 ORDER BY similarity_score DESC 
                 LIMIT $3";
 
-        $result = pg_query_params($this->conn, $sql, [$vectorString, $minSimilarity, (int)$limit]);
+        $result = postgres_query_params($this->conn, $sql, [$vectorString, $minSimilarity, (int)$limit]);
 
         return $result ? pg_fetch_all($result) : [];
     }
@@ -329,7 +349,7 @@ class ProductModel
         // Chỉ trừ nếu số lượng xuất <= số lượng tồn
         $sql = "UPDATE product_variants SET stock = stock - $1 
             WHERE variant_id = $2 AND stock >= $1";
-        return pg_query_params($this->conn, $sql, [(int)$quantity, (int)$variant_id]);
+        return postgres_query_params($this->conn, $sql, [(int)$quantity, (int)$variant_id]);
     }
 
 
@@ -348,7 +368,7 @@ class ProductModel
             $params[] = $createdAt;
         }
 
-        return pg_query_params($this->conn, $sql, $params);
+        return postgres_query_params($this->conn, $sql, $params);
     }
 
 
@@ -362,7 +382,7 @@ class ProductModel
                 SET status = $1 
                 WHERE variant_id = $2";
 
-        $result = pg_query_params($this->conn, $sql, [$status, (int)$variantId]);
+        $result = postgres_query_params($this->conn, $sql, [$status, (int)$variantId]);
         return $result ? true : false;
     }
 
@@ -376,7 +396,7 @@ class ProductModel
                 SET is_deleted = true, status = false 
                 WHERE variant_id = $1";
 
-        $result = pg_query_params($this->conn, $sql, [(int)$variantId]);
+        $result = postgres_query_params($this->conn, $sql, [(int)$variantId]);
         return $result ? true : false;
     }
 
@@ -406,7 +426,7 @@ class ProductModel
                 $slot = $matches[3];
 
                 $sql = "SELECT layout FROM shelves WHERE shelf_name = $1";
-                $res = pg_query_params($this->conn, $sql, [$shelfName]);
+                $res = postgres_query_params($this->conn, $sql, [$shelfName]);
                 if ($row = pg_fetch_assoc($res)) {
                     $layout = json_decode($row['layout'], true);
                     if (!isset($layout[$tier][$slot])) $layout[$tier][$slot] = [];
@@ -416,7 +436,7 @@ class ProductModel
                     }
 
                     $jsonb_str = json_encode($layout);
-                    pg_query_params($this->conn, "UPDATE shelves SET layout = $1::jsonb WHERE shelf_name = $2", [$jsonb_str, $shelfName]);
+                    postgres_query_params($this->conn, "UPDATE shelves SET layout = $1::jsonb WHERE shelf_name = $2", [$jsonb_str, $shelfName]);
                 }
             }
         }
@@ -434,7 +454,7 @@ class ProductModel
     public function removePutawayFromShelves($variantId, $qtyToRemove = null)
     {
         $sql = "SELECT shelf_name, layout FROM shelves";
-        $shelves = pg_fetch_all(pg_query($this->conn, $sql)) ?: [];
+        $shelves = pg_fetch_all(postgres_query($this->conn, $sql)) ?: [];
 
         $remainingToRemove = $qtyToRemove;
         $removeAll = ($qtyToRemove === null); // Cờ báo hiệu: Xóa tất cả
@@ -479,7 +499,7 @@ class ProductModel
             // Lưu kệ này nếu có thay đổi
             if ($layoutModified) {
                 $jsonb_str = json_encode($layout);
-                pg_query_params($this->conn, "UPDATE shelves SET layout = $1::jsonb WHERE shelf_name = $2", [$jsonb_str, $shelfName]);
+                postgres_query_params($this->conn, "UPDATE shelves SET layout = $1::jsonb WHERE shelf_name = $2", [$jsonb_str, $shelfName]);
             }
         }
 
@@ -503,7 +523,7 @@ class ProductModel
                 JOIN product_variants pv ON td.variant_id = pv.variant_id
                 JOIN products p ON pv.product_id = p.product_id
                 WHERE td.ticket_id = $1";
-        $res = pg_query_params($this->conn, $sql, [$ticket_id]);
+        $res = postgres_query_params($this->conn, $sql, [$ticket_id]);
         $names = [];
         if ($res) {
             while ($row = pg_fetch_assoc($res)) {

@@ -62,9 +62,10 @@ class ProductController
             require_once __DIR__ . '/../models/WarehouseModel.php';
             $warehouseModel = new WarehouseModel();
             $allLocations = $warehouseModel->getAllShelvesLocationsMap();
+            $variantsByProduct = $this->productModel->getVariantsByProductIds(array_column($products, 'product_id'));
 
             foreach ($products as &$pro) {
-                $pro['variants'] = $this->productModel->getVariantsByProductId($pro['product_id']);
+                $pro['variants'] = $variantsByProduct[(int) $pro['product_id']] ?? [];
 
                 $pro['locations'] = [];
                 if (!empty($pro['variants'])) {
@@ -173,7 +174,7 @@ class ProductController
 
         if (isset($_POST['btn_manager_add']) && isset($_FILES['master_image'])) {
             $db = $this->productModel->getConnection();
-            pg_query($db, "BEGIN");
+            postgres_query($db, "BEGIN");
 
             try {
                 // Lấy ID Hãng từ ô Select trong Modal
@@ -215,10 +216,10 @@ class ProductController
                 // Cập nhật ADN hình ảnh vào cột image_embedding
                 $this->productModel->updateImageEmbedding($productId, $vectorArray);
 
-                pg_query($db, "COMMIT");
+                postgres_query($db, "COMMIT");
                 $_SESSION['success'] = "Đã lưu mẫu sản phẩm và sinh Vector thành công!";
             } catch (Exception $e) {
-                pg_query($db, "ROLLBACK");
+                postgres_query($db, "ROLLBACK");
                 $_SESSION['error'] = "Lỗi: " . $e->getMessage();
             }
 
@@ -240,7 +241,7 @@ class ProductController
 
         if (isset($_POST['product_id']) && isset($_FILES['product_image'])) {
             $db = $this->productModel->getConnection();
-            pg_query($db, "BEGIN");
+            postgres_query($db, "BEGIN");
 
             try {
                 $product_id = intval($_POST['product_id']);
@@ -252,7 +253,7 @@ class ProductController
 
                 // Lấy thông tin sản phẩm cũ để xóa ảnh cũ (tránh rác bộ nhớ)
                 $sqlGet = "SELECT product_image, category_id FROM products WHERE product_id = $1";
-                $resGet = pg_query_params($db, $sqlGet, [$product_id]);
+                $resGet = postgres_query_params($db, $sqlGet, [$product_id]);
                 $pro = pg_fetch_assoc($resGet);
                 if (!$pro) {
                     throw new Exception("Sản phẩm không tồn tại!");
@@ -289,7 +290,7 @@ class ProductController
 
                 // 3. Cập nhật tên ảnh mới vào bảng products
                 $sqlUpdate = "UPDATE products SET product_image = $1 WHERE product_id = $2";
-                $resUpdate = pg_query_params($db, $sqlUpdate, [$imageName, $product_id]);
+                $resUpdate = postgres_query_params($db, $sqlUpdate, [$imageName, $product_id]);
                 if (!$resUpdate) {
                     throw new Exception("Lỗi cập nhật ảnh sản phẩm vào Database!");
                 }
@@ -305,10 +306,10 @@ class ProductController
                     }
                 }
 
-                pg_query($db, "COMMIT");
+                postgres_query($db, "COMMIT");
                 $_SESSION['success'] = "Đã cập nhật ảnh đại diện và sinh lại Vector AI thành công!";
             } catch (Exception $e) {
-                pg_query($db, "ROLLBACK");
+                postgres_query($db, "ROLLBACK");
                 $_SESSION['error'] = "Lỗi: " . $e->getMessage();
             }
 
@@ -333,7 +334,7 @@ class ProductController
         $this->checkManager();
         if (isset($_POST['btn_add_variant'])) {
             $db = $this->productModel->getConnection();
-            pg_query($db, "BEGIN");
+            postgres_query($db, "BEGIN");
             try {
                 $product_id = $_POST['product_id'];
                 $category_id = $_POST['category_id'];
@@ -370,10 +371,10 @@ class ProductController
                 $resVar = $this->productModel->createVariant($product_id, $size, $color, 0, $sku);
                 if (!$resVar) throw new Exception("Lỗi khi ghi dữ liệu biến thể vào hệ thống!");
 
-                pg_query($db, "COMMIT");
+                postgres_query($db, "COMMIT");
                 $_SESSION['success'] = "Đã khai báo thành công biến thể: $color - Size $size";
             } catch (Exception $e) {
-                pg_query($db, "ROLLBACK");
+                postgres_query($db, "ROLLBACK");
                 $_SESSION['error'] = "Lỗi: " . $e->getMessage();
             }
 
@@ -401,7 +402,7 @@ class ProductController
             }
 
             $db = $this->productModel->getConnection();
-            pg_query($db, "BEGIN");
+            postgres_query($db, "BEGIN");
 
             try {
                 $brandName = isset($_POST['brand_name']) ? trim($_POST['brand_name']) : '';
@@ -445,11 +446,11 @@ class ProductController
                     }
                 }
 
-                pg_query($db, "COMMIT");
+                postgres_query($db, "COMMIT");
                 echo json_encode(["status" => "success", "message" => "Đã nhập kho thành công $stock_input đôi ($color - $size) vào mẫu $product_name."]);
                 exit;
             } catch (Exception $e) {
-                pg_query($db, "ROLLBACK");
+                postgres_query($db, "ROLLBACK");
                 echo json_encode(["status" => "error", "message" => $e->getMessage()]);
                 exit;
             }
@@ -674,7 +675,7 @@ class ProductController
             $category_id = $_POST['category_id'];
 
             $db = $this->productModel->getConnection();
-            pg_query($db, "BEGIN");
+            postgres_query($db, "BEGIN");
 
             try {
                 $res1 = $this->productModel->removeStock($variant_id, $quantity);
@@ -689,10 +690,10 @@ class ProductController
                 $res2 = $this->productModel->logTransaction('EXPORT', $variant_id, $quantity, $user_id, $hanoiTime);
                 if (!$res2) throw new Exception("Lỗi ghi nhật ký giao dịch!");
 
-                pg_query($db, "COMMIT");
+                postgres_query($db, "COMMIT");
                 $_SESSION['success'] = "Xuất kho thành công, đã lưu nhật ký và dọn vị trí trên kệ!";
             } catch (Exception $e) {
-                pg_query($db, "ROLLBACK");
+                postgres_query($db, "ROLLBACK");
                 $_SESSION['error'] = "Lỗi: " . $e->getMessage();
             }
 
@@ -722,7 +723,7 @@ class ProductController
                              JOIN categories c ON p.category_id = c.category_id
                              WHERE pv.variant_id = $1";
 
-                $resCheck = pg_query_params($this->productModel->getConnection(), $sqlCheck, [(int)$variant_id]);
+                $resCheck = postgres_query_params($this->productModel->getConnection(), $sqlCheck, [(int)$variant_id]);
                 $rowCheck = $resCheck ? pg_fetch_assoc($resCheck) : null;
 
                 if ($rowCheck) {
@@ -768,7 +769,7 @@ class ProductController
             $db = $this->productModel->getConnection();
 
             // RÀNG BUỘC: Nếu biến thể đã phát sinh giao dịch nhập/xuất hoặc chứng từ liên quan -> không cho xóa, chỉ cho ngừng hoạt động
-            $rUsed = pg_query_params(
+            $rUsed = postgres_query_params(
                 $db,
                 "SELECT (
                     (SELECT COUNT(*) FROM transactions WHERE variant_id = $1) +
@@ -785,7 +786,7 @@ class ProductController
                 exit;
             }
 
-            pg_query($db, "BEGIN");
+            postgres_query($db, "BEGIN");
             try {
                 $res1 = $this->productModel->softDeleteVariant($variant_id);
                 if (!$res1) throw new Exception("Lỗi khi xóa biến thể!");
@@ -793,10 +794,10 @@ class ProductController
                 // Truyền tham số null -> Lệnh cho Model rút sạch sành sanh mọi kệ chứa Variant này
                 $this->productModel->removePutawayFromShelves($variant_id, null);
 
-                pg_query($db, "COMMIT");
+                postgres_query($db, "COMMIT");
                 $_SESSION['success'] = "Đã xóa biến thể và giải phóng không gian kệ thành công!";
             } catch (Exception $e) {
-                pg_query($db, "ROLLBACK");
+                postgres_query($db, "ROLLBACK");
                 $_SESSION['error'] = "Lỗi: " . $e->getMessage();
             }
         }
@@ -837,7 +838,7 @@ class ProductController
                     WHERE product_id = $1 AND color ILIKE $2 AND is_deleted = false AND stock > 0
                     ORDER BY size ASC";
 
-            $res = pg_query_params($this->productModel->getConnection(), $sql, [$product_id, $color]);
+            $res = postgres_query_params($this->productModel->getConnection(), $sql, [$product_id, $color]);
             $variants = $res ? pg_fetch_all($res) : [];
 
             ob_clean();
@@ -875,7 +876,7 @@ class ProductController
             }
 
             $db = $this->productModel->getConnection();
-            pg_query($db, "BEGIN");
+            postgres_query($db, "BEGIN");
 
             try {
                 $hanoiTime = $this->getHanoiTime();
@@ -910,10 +911,10 @@ class ProductController
                     }
                 }
 
-                pg_query($db, "COMMIT");
+                postgres_query($db, "COMMIT");
                 echo json_encode(["status" => "success"]);
             } catch (Exception $e) {
-                pg_query($db, "ROLLBACK");
+                postgres_query($db, "ROLLBACK");
                 echo json_encode(["status" => "error", "message" => $e->getMessage()]);
             }
             exit;

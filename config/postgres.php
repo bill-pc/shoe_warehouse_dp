@@ -3,6 +3,60 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/env.php';
 
+function perf_log_enabled(): bool
+{
+    return env_bool('PERF_LOG_ENABLED', false);
+}
+
+function perf_start_request(): void
+{
+    static $started = false;
+    if ($started || !perf_log_enabled()) return;
+    $started = true;
+    $requestStartedAt = microtime(true);
+
+    register_shutdown_function(static function () use ($requestStartedAt): void {
+        $durationMs = (microtime(true) - $requestStartedAt) * 1000;
+        if (!headers_sent()) header('Server-Timing: app;dur=' . (int) round($durationMs));
+        error_log('Performance request completed: duration_ms=' . (int) round($durationMs));
+    });
+}
+
+function perf_log_connection(float $startedAt): void
+{
+    if (!perf_log_enabled()) return;
+    error_log('Performance PostgreSQL connection: duration_ms=' . (int) round((microtime(true) - $startedAt) * 1000));
+}
+
+function perf_log_query(string $query, float $startedAt): void
+{
+    if (!perf_log_enabled()) return;
+    $durationMs = (microtime(true) - $startedAt) * 1000;
+    if ($durationMs < 200) return;
+    preg_match('/^\s*([A-Za-z]+)/', $query, $matches);
+    error_log('Performance PostgreSQL slow query: duration_ms=' . (int) round($durationMs) . ' operation=' . strtoupper($matches[1] ?? 'UNKNOWN'));
+}
+
+function postgres_query($connection, string $query)
+{
+    $startedAt = microtime(true);
+    try {
+        return pg_query($connection, $query);
+    } finally {
+        perf_log_query($query, $startedAt);
+    }
+}
+
+function postgres_query_params($connection, string $query, array $params)
+{
+    $startedAt = microtime(true);
+    try {
+        return pg_query_params($connection, $query, $params);
+    } finally {
+        perf_log_query($query, $startedAt);
+    }
+}
+
 /** @return array<string, string> */
 function postgres_connection_options(): array
 {
@@ -96,6 +150,7 @@ function postgres_log_connection_failure(string $context, string $error): void
 
 function postgres_connect(?string &$error = null, bool $forceNew = false)
 {
+    perf_start_request();
     $error = '';
     if (!extension_loaded('pgsql')) {
         $error = 'The pgsql PHP extension is not loaded.';
@@ -110,6 +165,7 @@ function postgres_connect(?string &$error = null, bool $forceNew = false)
     }
 
     $warning = '';
+    $startedAt = microtime(true);
     set_error_handler(static function (int $severity, string $message) use (&$warning): bool {
         $warning = $message;
         return true;
@@ -123,6 +179,7 @@ function postgres_connect(?string &$error = null, bool $forceNew = false)
         $warning = $exception->getMessage();
     } finally {
         restore_error_handler();
+        perf_log_connection($startedAt);
     }
 
     if ($connection === false) {

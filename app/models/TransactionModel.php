@@ -55,7 +55,7 @@ class TransactionModel
         $sql .= " GROUP BY log_date, p.product_name, p.product_id, user_name, u.user_id, t.reference_id
               ORDER BY log_date DESC, p.product_name ASC";
 
-        $res = pg_query_params($this->conn, $sql, $params);
+        $res = postgres_query_params($this->conn, $sql, $params);
         return pg_fetch_all($res) ?: [];
     }
 
@@ -84,7 +84,7 @@ class TransactionModel
 
         $sql .= " ORDER BY t.created_at ASC";
 
-        $res = pg_query_params($this->conn, $sql, $params);
+        $res = postgres_query_params($this->conn, $sql, $params);
         return pg_fetch_all($res) ?: [];
     }
 }

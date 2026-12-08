@@ -21,7 +21,7 @@ class ExportModel
                 FROM tickets 
                 WHERE staff_id = $1 AND ticket_type = 'EXPORT' AND status IN ('Chờ xử lý', 'Đang xử lý', 'Tạm ngừng', 'Chờ lập biên bản') AND is_deleted = false 
                 ORDER BY created_at DESC";
-        $res = pg_query_params($this->conn, $sql, [$staff_id]);
+        $res = postgres_query_params($this->conn, $sql, [$staff_id]);
         return $res ? (pg_fetch_all($res) ?: []) : [];
     }
 
@@ -32,7 +32,7 @@ class ExportModel
     public function updateExportProgress($detail_id, $picked_qty, $picked_locations = null)
     {
         $sql = "UPDATE ticket_details SET processed_qty = $1, note = $2 WHERE detail_id = $3";
-        return pg_query_params($this->conn, $sql, [$picked_qty, $picked_locations, $detail_id]);
+        return postgres_query_params($this->conn, $sql, [$picked_qty, $picked_locations, $detail_id]);
     }
 
 
@@ -69,7 +69,7 @@ class ExportModel
             HAVING COUNT(item.value) > 0
         ";
 
-        $res = pg_query_params($this->conn, $sql, [$variant_id]);
+        $res = postgres_query_params($this->conn, $sql, [$variant_id]);
         $rows = $res ? (pg_fetch_all($res) ?: []) : [];
         if (empty($rows)) {
             return ['slots' => [], 'recommended' => [], 'shortage' => $required_qty];
@@ -89,7 +89,7 @@ class ExportModel
               AND td.note IS NOT NULL
               AND BTRIM(td.note) <> ''
         ";
-        $reservationRes = pg_query_params($this->conn, $reservationSql, [$variant_id, $current_detail_id]);
+        $reservationRes = postgres_query_params($this->conn, $reservationSql, [$variant_id, $current_detail_id]);
         if ($reservationRes) {
             while ($reservationRow = pg_fetch_assoc($reservationRes)) {
                 $locations = json_decode($reservationRow['note'], true);
@@ -257,7 +257,7 @@ class ExportModel
      */
     public function completeExportTicket($ticket_id, $user_id = null)
     {
-        pg_query($this->conn, "BEGIN");
+        postgres_query($this->conn, "BEGIN");
         try {
             $ticketModel = new TicketModel();
             $details = $ticketModel->getTicketDetails($ticket_id);
@@ -269,15 +269,15 @@ class ExportModel
                     $hasDiff = true;
                 }
             }
-            pg_query_params(
+            postgres_query_params(
                 $this->conn,
                 "UPDATE tickets SET status = 'Chờ lập biên bản', is_diff = $1, completed_at = CURRENT_TIMESTAMP WHERE ticket_id = $2",
                 [$hasDiff ? 't' : 'f', $ticket_id]
             );
-            pg_query($this->conn, "COMMIT");
+            postgres_query($this->conn, "COMMIT");
             return true;
         } catch (Exception $e) {
-            pg_query($this->conn, "ROLLBACK");
+            postgres_query($this->conn, "ROLLBACK");
             throw $e;
         }
     }
@@ -290,7 +290,7 @@ class ExportModel
         if (!$user_id && isset($_SESSION['user_id'])) {
             $user_id = $_SESSION['user_id'];
         }
-        $resTicket = pg_query_params($this->conn, "SELECT ticket_code FROM tickets WHERE ticket_id = $1", [$ticket_id]);
+        $resTicket = postgres_query_params($this->conn, "SELECT ticket_code FROM tickets WHERE ticket_id = $1", [$ticket_id]);
         $ticket_code = $resTicket ? pg_fetch_result($resTicket, 0, 'ticket_code') : "TICKET-$ticket_id";
         $ticketModel = new TicketModel();
         $details = $ticketModel->getTicketDetails($ticket_id);
@@ -306,7 +306,7 @@ class ExportModel
                          SET stock = GREATEST(0, stock - $1),
                              reserved_stock = GREATEST(0, reserved_stock - $2)
                          WHERE variant_id = $3";
-            pg_query_params($this->conn, $sqlStock, [$qty, $expectedQty, $v_id]);
+            postgres_query_params($this->conn, $sqlStock, [$qty, $expectedQty, $v_id]);
 
             $picked_locations = json_decode($note, true);
             if (empty($picked_locations) || !is_array($picked_locations)) {
@@ -315,7 +315,7 @@ class ExportModel
                 $this->removePreciseItemsFromShelves($v_id, $note);
             }
 
-            pg_query_params(
+            postgres_query_params(
                 $this->conn,
                 "INSERT INTO transactions (transaction_type, variant_id, quantity, user_id, reference_id) VALUES ('EXPORT', $1, $2, $3, $4)",
                 [$v_id, $qty, $user_id, $ticket_code]
@@ -343,7 +343,7 @@ class ExportModel
             if ($qty_to_remove <= 0) continue;
 
             $sql = "SELECT layout FROM shelves WHERE shelf_id = $1";
-            $res = pg_query_params($this->conn, $sql, [$shelf_id]);
+            $res = postgres_query_params($this->conn, $sql, [$shelf_id]);
             if ($row = pg_fetch_assoc($res)) {
                 $layout = json_decode($row['layout'], true);
 
@@ -375,7 +375,7 @@ class ExportModel
                         if ($removed_in_slot > 0) {
                             $layout[$tier][$slot] = array_values($items);
                             $jsonb_str = json_encode($layout);
-                            pg_query_params($this->conn, "UPDATE shelves SET layout = $1 WHERE shelf_id = $2", [$jsonb_str, $shelf_id]);
+                            postgres_query_params($this->conn, "UPDATE shelves SET layout = $1 WHERE shelf_id = $2", [$jsonb_str, $shelf_id]);
                         }
                     }
                 }
@@ -393,7 +393,7 @@ class ExportModel
     private function removeItemsFromShelves($variant_id, $total_to_remove)
     {
         $original_to_remove = $total_to_remove;
-        $res = pg_query($this->conn, "SELECT shelf_id, layout FROM shelves WHERE is_deleted = true AND status = true");
+        $res = postgres_query($this->conn, "SELECT shelf_id, layout FROM shelves WHERE is_deleted = true AND status = true");
         if (!$res) return 0;
 
         $layouts = [];
@@ -443,7 +443,7 @@ class ExportModel
                 unset($items);
             }
             unset($slots);
-            pg_query_params(
+            postgres_query_params(
                 $this->conn,
                 "UPDATE shelves SET layout = $1 WHERE shelf_id = $2",
                 [json_encode($layouts[$shelfId]), $shelfId]

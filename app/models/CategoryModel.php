@@ -19,14 +19,14 @@ class CategoryModel
                 LEFT JOIN suppliers s ON c.supplier_id = s.supplier_id
                 WHERE c.is_deleted = false 
                 ORDER BY c.category_id ASC";
-        $result = pg_query($this->conn, $sql);
+        $result = postgres_query($this->conn, $sql);
         return $result ? pg_fetch_all($result) : [];
     }
 
     public function getActiveSuppliers()
     {
         $sql = "SELECT supplier_id, supplier_name FROM suppliers WHERE is_deleted = false AND COALESCE(status, true) = true ORDER BY supplier_name ASC";
-        $result = pg_query($this->conn, $sql);
+        $result = postgres_query($this->conn, $sql);
         return $result ? (pg_fetch_all($result) ?: []) : [];
     }
 
@@ -34,7 +34,7 @@ class CategoryModel
     public function getById($id)
     {
         $sql = "SELECT * FROM categories WHERE category_id = $1";
-        $result = pg_query_params($this->conn, $sql, [$id]);
+        $result = postgres_query_params($this->conn, $sql, [$id]);
         return $result ? pg_fetch_assoc($result) : null;
     }
 
@@ -43,7 +43,7 @@ class CategoryModel
     public function isCategoryExists($category_name)
     {
         $sql = "SELECT category_id FROM categories WHERE category_name ILIKE $1 AND is_deleted = false";
-        $result = pg_query_params($this->conn, $sql, [trim($category_name)]);
+        $result = postgres_query_params($this->conn, $sql, [trim($category_name)]);
         if ($result && pg_num_rows($result) > 0) {
             return true;
         }
@@ -56,7 +56,7 @@ class CategoryModel
     public function hasProducts($category_id)
     {
         $sql = "SELECT COUNT(*) as cnt FROM products WHERE category_id = $1 AND is_deleted = false";
-        $result = pg_query_params($this->conn, $sql, [(int)$category_id]);
+        $result = postgres_query_params($this->conn, $sql, [(int)$category_id]);
         if ($result) {
             $row = pg_fetch_assoc($result);
             return (int)$row['cnt'] > 0;
@@ -71,7 +71,7 @@ class CategoryModel
     {
         $sql = "INSERT INTO categories (category_name, logo, is_deleted, created_at, created_by, supplier_id)
             VALUES ($1, $2, false, NOW(), $3, $4)";
-        return pg_query_params($this->conn, $sql, [trim($category_name), $logo, $created_by, $supplier_id ? (int)$supplier_id : null]);
+        return postgres_query_params($this->conn, $sql, [trim($category_name), $logo, $created_by, $supplier_id ? (int)$supplier_id : null]);
     }
 
     // cập nhật
@@ -79,7 +79,7 @@ class CategoryModel
     {
         // $new_status sẽ là 't' (true) hoặc 'f' (false)
         $sql = "UPDATE categories SET status = $1 WHERE category_id = $2";
-        return pg_query_params($this->conn, $sql, [$new_status, $id]);
+        return postgres_query_params($this->conn, $sql, [$new_status, $id]);
     }
 
 
@@ -87,18 +87,18 @@ class CategoryModel
     public function updateLogo($id, $logo)
     {
         $sql = "UPDATE categories SET logo = $1 WHERE category_id = $2";
-        return pg_query_params($this->conn, $sql, [$logo, $id]);
+        return postgres_query_params($this->conn, $sql, [$logo, $id]);
     }
 
 
     // Xóa hãng giày (Soft Delete) và cascade xóa mềm toàn bộ sản phẩm & biến thể bên trong, giải phóng kệ kho
     public function delete($category_id)
     {
-        pg_query($this->conn, "BEGIN");
+        postgres_query($this->conn, "BEGIN");
         try {
             // 1. Tìm toàn bộ sản phẩm chưa bị xóa thuộc hãng này
             $sqlGetProducts = "SELECT product_id FROM products WHERE category_id = $1 AND is_deleted = false";
-            $resProducts = pg_query_params($this->conn, $sqlGetProducts, [(int)$category_id]);
+            $resProducts = postgres_query_params($this->conn, $sqlGetProducts, [(int)$category_id]);
 
             if ($resProducts) {
                 // Tái sử dụng logic xóa cascade của ProductModel đã viết ở Bước 1
@@ -112,12 +112,12 @@ class CategoryModel
 
             // 2. Xóa mềm Hãng giày (đặt status = false)
             $sqlDeleteCat = "UPDATE categories SET is_deleted = true, status = false WHERE category_id = $1";
-            pg_query_params($this->conn, $sqlDeleteCat, [(int)$category_id]);
+            postgres_query_params($this->conn, $sqlDeleteCat, [(int)$category_id]);
 
-            pg_query($this->conn, "COMMIT");
+            postgres_query($this->conn, "COMMIT");
             return true;
         } catch (Exception $e) {
-            pg_query($this->conn, "ROLLBACK");
+            postgres_query($this->conn, "ROLLBACK");
             return false;
         }
     }
@@ -133,7 +133,7 @@ class CategoryModel
 
         // 1. Dùng ILIKE để tìm không phân biệt chữ hoa/thường (ví dụ: gõ "nike" vẫn khớp với "Nike")
         $sql = "SELECT category_id FROM categories WHERE category_name ILIKE $1 AND is_deleted = false LIMIT 1";
-        $result = pg_query_params($this->conn, $sql, [$brandName]);
+        $result = postgres_query_params($this->conn, $sql, [$brandName]);
         $row = pg_fetch_assoc($result);
 
         if ($row) {
@@ -144,7 +144,7 @@ class CategoryModel
             // Dùng một logo rỗng hoặc mặc định
             $insertSql = "INSERT INTO categories (category_name, logo, is_deleted, created_at, created_by, status)
                           VALUES ($1, 'default_brand.png', false, NOW(), $2, 't') RETURNING category_id";
-            $insertResult = pg_query_params($this->conn, $insertSql, [$brandName, $user_id]);
+            $insertResult = postgres_query_params($this->conn, $insertSql, [$brandName, $user_id]);
 
             if ($insertResult) {
                 $newRow = pg_fetch_assoc($insertResult);

@@ -24,7 +24,7 @@ class ImportModel
                 WHERE staff_id = $1 AND ticket_type = 'IMPORT' AND status IN ('Chờ nhập hàng', 'Chờ xử lý', 'Đang xử lý', 'Tạm ngừng', 'Chờ lập biên bản') AND is_deleted = false 
                 ORDER BY created_at DESC";
 
-        $res = pg_query_params($this->conn, $sql, [$staff_id]);
+        $res = postgres_query_params($this->conn, $sql, [$staff_id]);
         return $res ? (pg_fetch_all($res) ?: []) : [];
     }
 
@@ -34,11 +34,11 @@ class ImportModel
      */
     public function saveTempImport($ticket_id, $detail_id, $variant_id, $actual_qty, $image, $note, $staff_id, $putaway_locations)
     {
-        pg_query($this->conn, "BEGIN");
+        postgres_query($this->conn, "BEGIN");
         try {
             // 1. Lấy số lượng yêu cầu để tính độ lệch
             $sqlGetQty = "SELECT quantity FROM ticket_details WHERE detail_id = $1";
-            $resQty = pg_query_params($this->conn, $sqlGetQty, [$detail_id]);
+            $resQty = postgres_query_params($this->conn, $sqlGetQty, [$detail_id]);
             $expected_qty = pg_fetch_result($resQty, 0, 'quantity');
 
             // 2. Kích hoạt cờ is_diff nếu có sai lệch & Tạo URL cho QR Code
@@ -52,13 +52,13 @@ class ImportModel
             // Chỉ lưu đúng cái ĐÍCH ĐẾN (Target URL) vào Database
             $qr_code = BASE_URL . "check_QR.php?tid=$ticket_id&vid=$variant_id";
 
-            pg_query_params($this->conn, "DELETE FROM ticket_import_temp WHERE ticket_id = $1 AND variant_id = $2", [$ticket_id, $variant_id]);
+            postgres_query_params($this->conn, "DELETE FROM ticket_import_temp WHERE ticket_id = $1 AND variant_id = $2", [$ticket_id, $variant_id]);
 
             // 3. Lưu vào bảng tạm
             $sqlTemp = "INSERT INTO ticket_import_temp 
                         (ticket_id, variant_id, expected_qty, actual_qty, scanned_image, note, staff_id, putaway_locations, is_diff, qr_code) 
                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)";
-            pg_query_params($this->conn, $sqlTemp, [
+            postgres_query_params($this->conn, $sqlTemp, [
                 $ticket_id,
                 $variant_id,
                 $expected_qty,
@@ -73,14 +73,14 @@ class ImportModel
 
             // 4. Đồng bộ ngay vào bảng chi tiết
             $sqlUpdateDetail = "UPDATE ticket_details SET processed_qty = $1, note = $3, is_diff = $4, qr_code = $5 WHERE detail_id = $2";
-            pg_query_params($this->conn, $sqlUpdateDetail, [$actual_qty, $detail_id, $note, $is_diff, $qr_code]);
+            postgres_query_params($this->conn, $sqlUpdateDetail, [$actual_qty, $detail_id, $note, $is_diff, $qr_code]);
 
-            pg_query($this->conn, "COMMIT");
+            postgres_query($this->conn, "COMMIT");
 
             // Trả về mảng chứa URL QR để file import.js gọi API hiện Popup
             return ['status' => 'success', 'qr_code' => $qr_code];
         } catch (Exception $e) {
-            pg_query($this->conn, "ROLLBACK");
+            postgres_query($this->conn, "ROLLBACK");
             return ['status' => 'error', 'message' => $e->getMessage()];
         }
     }
@@ -101,7 +101,7 @@ class ImportModel
         }
 
         foreach ($grouped as $shelf_id => $locs) {
-            $res = pg_query_params($this->conn, "SELECT layout FROM shelves WHERE shelf_id = $1 FOR UPDATE", [$shelf_id]);
+            $res = postgres_query_params($this->conn, "SELECT layout FROM shelves WHERE shelf_id = $1 FOR UPDATE", [$shelf_id]);
             if ($row = pg_fetch_assoc($res)) {
                 $layout = json_decode($row['layout'], true);
                 $changed = false;
@@ -124,7 +124,7 @@ class ImportModel
                     }
                 }
                 if ($changed) {
-                    pg_query_params($this->conn, "UPDATE shelves SET layout = $1 WHERE shelf_id = $2", [json_encode($layout), $shelf_id]);
+                    postgres_query_params($this->conn, "UPDATE shelves SET layout = $1 WHERE shelf_id = $2", [json_encode($layout), $shelf_id]);
                 }
             }
         }
@@ -136,13 +136,13 @@ class ImportModel
      */
     public function completeImportTicket($ticket_id, $user_id)
     {
-        pg_query($this->conn, "BEGIN");
+        postgres_query($this->conn, "BEGIN");
         try {
             // 🥇 BỔ SUNG: Truy vấn lấy mã ticket_code từ bảng tickets
-            $resTicket = pg_query_params($this->conn, "SELECT ticket_code FROM tickets WHERE ticket_id = $1", [$ticket_id]);
+            $resTicket = postgres_query_params($this->conn, "SELECT ticket_code FROM tickets WHERE ticket_id = $1", [$ticket_id]);
             $ticket_code = $resTicket ? pg_fetch_result($resTicket, 0, 'ticket_code') : "TICKET-$ticket_id";
             $sqlTemp = "SELECT variant_id, expected_qty, actual_qty, putaway_locations, note FROM ticket_import_temp WHERE ticket_id = $1";
-            $resTemp = pg_query_params($this->conn, $sqlTemp, [$ticket_id]);
+            $resTemp = postgres_query_params($this->conn, $sqlTemp, [$ticket_id]);
             $temp_rows = [];
             if ($resTemp) {
                 while ($row = pg_fetch_assoc($resTemp)) {
@@ -170,7 +170,7 @@ class ImportModel
 
             // Quét cờ is_diff toàn bộ chi tiết phiếu
             $sqlCheck = "SELECT EXISTS(SELECT 1 FROM ticket_details WHERE ticket_id = $1 AND is_diff = true)";
-            $resCheck = pg_query_params($this->conn, $sqlCheck, [$ticket_id]);
+            $resCheck = postgres_query_params($this->conn, $sqlCheck, [$ticket_id]);
             $hasDiff = pg_fetch_result($resCheck, 0, 0) === 't';
 
             $final_status = 'Chờ lập biên bản';
@@ -178,12 +178,12 @@ class ImportModel
 
             // Giữ nguyên ticket_import_temp để nhân viên có thể kiểm tra/sửa lại nếu Kế toán báo lệch.
             // Tồn kho & vị trí kệ chỉ được chốt khi Kế toán bấm Lập Biên bản nhập kho (commitStockAndShelves).
-            $resUpdTk = @pg_query_params($this->conn, "UPDATE tickets SET status = $2, is_diff = $3, completed_at = CURRENT_TIMESTAMP WHERE ticket_id = $1", [$ticket_id, $final_status, $is_diff_val]);
+            $resUpdTk = @postgres_query_params($this->conn, "UPDATE tickets SET status = $2, is_diff = $3, completed_at = CURRENT_TIMESTAMP WHERE ticket_id = $1", [$ticket_id, $final_status, $is_diff_val]);
             if (!$resUpdTk) {
                 throw new Exception('Lỗi cập nhật trạng thái phiếu nhập: ' . pg_last_error($this->conn));
             }
 
-            pg_query($this->conn, "COMMIT");
+            postgres_query($this->conn, "COMMIT");
             try {
                 require_once __DIR__ . '/../../vendor/autoload.php';
                 $pusherConfig = require __DIR__ . '/../../config/pusherconfig.php';
@@ -195,7 +195,7 @@ class ImportModel
             }
             return $final_status;
         } catch (Exception $e) {
-            pg_query($this->conn, "ROLLBACK");
+            postgres_query($this->conn, "ROLLBACK");
             $_SESSION['import_error'] = $e->getMessage(); // Lưu thông báo lỗi đối soát chi tiết
             return false;
         }
@@ -207,10 +207,10 @@ class ImportModel
      */
     public function commitStockAndShelves($ticket_id, $user_id)
     {
-        $resTicket = pg_query_params($this->conn, "SELECT ticket_code FROM tickets WHERE ticket_id = $1", [$ticket_id]);
+        $resTicket = postgres_query_params($this->conn, "SELECT ticket_code FROM tickets WHERE ticket_id = $1", [$ticket_id]);
         $ticket_code = $resTicket ? pg_fetch_result($resTicket, 0, 'ticket_code') : "TICKET-$ticket_id";
         $sqlTemp = "SELECT variant_id, expected_qty, actual_qty, putaway_locations, note FROM ticket_import_temp WHERE ticket_id = $1";
-        $resTemp = pg_query_params($this->conn, $sqlTemp, [$ticket_id]);
+        $resTemp = postgres_query_params($this->conn, $sqlTemp, [$ticket_id]);
         if ($resTemp) {
             while ($row = pg_fetch_assoc($resTemp)) {
                 $v_id = (int)$row['variant_id'];
@@ -218,23 +218,23 @@ class ImportModel
                 $locations = json_decode($row['putaway_locations'], true) ?: [];
                 if ($qty <= 0) continue;
 
-                pg_query_params($this->conn, "UPDATE product_variants SET stock = stock + $1 WHERE variant_id = $2", [$qty, $v_id]);
-                pg_query_params($this->conn, "INSERT INTO transactions (transaction_type, variant_id, quantity, user_id, reference_id) VALUES ('IMPORT', $1, $2, $3, $4)", [$v_id, $qty, $user_id, $ticket_code]);
+                postgres_query_params($this->conn, "UPDATE product_variants SET stock = stock + $1 WHERE variant_id = $2", [$qty, $v_id]);
+                postgres_query_params($this->conn, "INSERT INTO transactions (transaction_type, variant_id, quantity, user_id, reference_id) VALUES ('IMPORT', $1, $2, $3, $4)", [$v_id, $qty, $user_id, $ticket_code]);
 
                 if (count($locations) > 0) {
                     $this->addItemsToShelves($locations, $ticket_id, date('Y-m-d H:i:s'));
-                    $resNote = pg_query_params($this->conn, "SELECT note FROM ticket_details WHERE ticket_id = $1 AND variant_id = $2 LIMIT 1", [$ticket_id, $v_id]);
+                    $resNote = postgres_query_params($this->conn, "SELECT note FROM ticket_details WHERE ticket_id = $1 AND variant_id = $2 LIMIT 1", [$ticket_id, $v_id]);
                     $existingNote = ($resNote && ($nRow = pg_fetch_assoc($resNote))) ? trim((string)($nRow['note'] ?? '')) : '';
                     if ($existingNote !== '' && $existingNote[0] !== '[' && $existingNote[0] !== '{') {
                         $snapshotNote = json_encode(['note' => $existingNote, 'locations' => $locations], JSON_UNESCAPED_UNICODE);
                     } else {
                         $snapshotNote = $row['putaway_locations'];
                     }
-                    pg_query_params($this->conn, "UPDATE ticket_details SET note = $1 WHERE ticket_id = $2 AND variant_id = $3", [$snapshotNote, $ticket_id, $v_id]);
+                    postgres_query_params($this->conn, "UPDATE ticket_details SET note = $1 WHERE ticket_id = $2 AND variant_id = $3", [$snapshotNote, $ticket_id, $v_id]);
                 }
             }
         }
-        pg_query_params($this->conn, "DELETE FROM ticket_import_temp WHERE ticket_id = $1", [$ticket_id]);
+        postgres_query_params($this->conn, "DELETE FROM ticket_import_temp WHERE ticket_id = $1", [$ticket_id]);
     }
 
 
@@ -244,20 +244,20 @@ class ImportModel
      */
     public function startImportProcess($ticket_id)
     {
-        pg_query($this->conn, "BEGIN");
+        postgres_query($this->conn, "BEGIN");
         try {
-            pg_query_params($this->conn, "UPDATE tickets SET status = 'Đang xử lý' WHERE ticket_id = $1", [$ticket_id]);
+            postgres_query_params($this->conn, "UPDATE tickets SET status = 'Đang xử lý' WHERE ticket_id = $1", [$ticket_id]);
 
             $sql = "INSERT INTO ticket_import_temp (ticket_id, variant_id, expected_qty, actual_qty)
                 SELECT ticket_id, variant_id, quantity, 0 
                 FROM ticket_details WHERE ticket_id = $1
                 ON CONFLICT (ticket_id, variant_id) DO NOTHING";
-            pg_query_params($this->conn, $sql, [$ticket_id]);
+            postgres_query_params($this->conn, $sql, [$ticket_id]);
 
-            pg_query($this->conn, "COMMIT");
+            postgres_query($this->conn, "COMMIT");
             return true;
         } catch (Exception $e) {
-            pg_query($this->conn, "ROLLBACK");
+            postgres_query($this->conn, "ROLLBACK");
             return false;
         }
     }
@@ -274,7 +274,7 @@ class ImportModel
             SET actual_qty = actual_qty + 1, scanned_image = $3
             WHERE ticket_id = $1 AND variant_id = $2 
             RETURNING actual_qty";
-        $res = pg_query_params($this->conn, $sql, [$ticket_id, $variant_id, $image_url]);
+        $res = postgres_query_params($this->conn, $sql, [$ticket_id, $variant_id, $image_url]);
         return $res ? pg_fetch_assoc($res) : false;
     }
 
@@ -288,7 +288,7 @@ class ImportModel
         $sql = "UPDATE ticket_import_temp 
             SET actual_qty = GREATEST(actual_qty - 1, 0)
             WHERE ticket_id = $1 AND variant_id = $2";
-        return pg_query_params($this->conn, $sql, [$ticket_id, $variant_id]);
+        return postgres_query_params($this->conn, $sql, [$ticket_id, $variant_id]);
     }
 
     /**
@@ -298,19 +298,19 @@ class ImportModel
     // 25-5-2026: HÀM NÀY CÓ THỂ KHÔNG CẦN NỮA, KIỂM TRA LẠI CÂN NHẮC KHI XÓA
     public function finalizeImport($ticket_id, $user_id)
     {
-        pg_query($this->conn, "BEGIN");
+        postgres_query($this->conn, "BEGIN");
         try {
-            $res = pg_query_params($this->conn, "SELECT variant_id, actual_qty FROM ticket_import_temp WHERE ticket_id = $1", [$ticket_id]);
+            $res = postgres_query_params($this->conn, "SELECT variant_id, actual_qty FROM ticket_import_temp WHERE ticket_id = $1", [$ticket_id]);
             while ($row = pg_fetch_assoc($res)) {
-                pg_query_params($this->conn, "UPDATE product_variants SET stock = stock + $1 WHERE variant_id = $2", [$row['actual_qty'], $row['variant_id']]);
-                pg_query_params($this->conn, "UPDATE ticket_details SET processed_qty = $1 WHERE ticket_id = $2 AND variant_id = $3", [$row['actual_qty'], $ticket_id, $row['variant_id']]);
+                postgres_query_params($this->conn, "UPDATE product_variants SET stock = stock + $1 WHERE variant_id = $2", [$row['actual_qty'], $row['variant_id']]);
+                postgres_query_params($this->conn, "UPDATE ticket_details SET processed_qty = $1 WHERE ticket_id = $2 AND variant_id = $3", [$row['actual_qty'], $ticket_id, $row['variant_id']]);
             }
-            pg_query_params($this->conn, "UPDATE tickets SET status = 'COMPLETE', completed_at = CURRENT_TIMESTAMP WHERE ticket_id = $1", [$ticket_id]);
-            pg_query_params($this->conn, "DELETE FROM ticket_import_temp WHERE ticket_id = $1", [$ticket_id]);
-            pg_query($this->conn, "COMMIT");
+            postgres_query_params($this->conn, "UPDATE tickets SET status = 'COMPLETE', completed_at = CURRENT_TIMESTAMP WHERE ticket_id = $1", [$ticket_id]);
+            postgres_query_params($this->conn, "DELETE FROM ticket_import_temp WHERE ticket_id = $1", [$ticket_id]);
+            postgres_query($this->conn, "COMMIT");
             return true;
         } catch (Exception $e) {
-            pg_query($this->conn, "ROLLBACK");
+            postgres_query($this->conn, "ROLLBACK");
             return false;
         }
     }
@@ -324,7 +324,7 @@ class ImportModel
     {
         try {
             // 1. Lấy danh sách kệ từ DB
-            $shelves = pg_query(
+            $shelves = postgres_query(
                 $this->conn,
                 "SELECT shelf_id, shelf_name, layout, max_capacity_per_slot
                  FROM shelves
@@ -337,7 +337,7 @@ class ImportModel
 
             // 2. Lấy danh sách vị trí đã được giữ chỗ trong bảng tạm
             $sqlTemp = "SELECT putaway_locations FROM ticket_import_temp WHERE putaway_locations IS NOT NULL AND NOT (ticket_id = $1 AND variant_id = $2)";
-            $resTemp = @pg_query_params($this->conn, $sqlTemp, [(int)$ticket_id, (int)$variant_id]);
+            $resTemp = @postgres_query_params($this->conn, $sqlTemp, [(int)$ticket_id, (int)$variant_id]);
 
             $reserved_slots = [];
             if ($resTemp) {
@@ -355,7 +355,7 @@ class ImportModel
             // 3. Lấy vị trí đã lưu nháp của biến thể hiện tại
             $currentAllocData = [];
             $sqlAlloc = "SELECT putaway_locations FROM ticket_import_temp WHERE ticket_id = $1 AND variant_id = $2";
-            $resAlloc = @pg_query_params($this->conn, $sqlAlloc, [(int)$ticket_id, (int)$variant_id]);
+            $resAlloc = @postgres_query_params($this->conn, $sqlAlloc, [(int)$ticket_id, (int)$variant_id]);
             if ($resAlloc) {
                 while ($rowAlloc = pg_fetch_assoc($resAlloc)) {
                     $locs = json_decode($rowAlloc['putaway_locations'], true);
@@ -374,7 +374,7 @@ class ImportModel
             $defaultVelocityScore = (float)($shelfVelocityScores['__default'] ?? 50.0);
 
             $siblingVariantIds = [];
-            $resSiblings = @pg_query_params(
+            $resSiblings = @postgres_query_params(
                 $this->conn,
                 "SELECT sibling.variant_id
                  FROM product_variants target
@@ -618,7 +618,7 @@ private function calculateSlotScore($slot)
                   AND td.note IS NOT NULL
                   AND BTRIM(td.note) <> ''";
 
-        $res = @pg_query($this->conn, $sql);
+        $res = @postgres_query($this->conn, $sql);
         $exportedByShelf = [];
         if ($res) {
             while ($row = pg_fetch_assoc($res)) {

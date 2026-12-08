@@ -15,7 +15,7 @@ class ReportModel
     {
         $stats = [];
         $sql_stock = "SELECT SUM(stock) as total FROM product_variants WHERE is_deleted = false";
-        $res_stock = pg_query($this->conn, $sql_stock);
+        $res_stock = postgres_query($this->conn, $sql_stock);
         $stats['total_stock'] = pg_fetch_assoc($res_stock)['total'] ?? 0;
 
         $sql_tx = "SELECT 
@@ -25,10 +25,10 @@ class ReportModel
 
         if ($start_date && $end_date) {
             $sql_tx .= " WHERE created_at BETWEEN $1 AND $2";
-            $res_tx = pg_query_params($this->conn, $sql_tx, [$start_date . ' 00:00:00', $end_date . ' 23:59:59']);
+            $res_tx = postgres_query_params($this->conn, $sql_tx, [$start_date . ' 00:00:00', $end_date . ' 23:59:59']);
         } else {
             $sql_tx .= " WHERE date_trunc('month', created_at) = date_trunc('month', CURRENT_DATE)";
-            $res_tx = pg_query($this->conn, $sql_tx);
+            $res_tx = postgres_query($this->conn, $sql_tx);
         }
         $row_tx = pg_fetch_assoc($res_tx);
         $stats['period_imports'] = $row_tx['total_imp'] ?? 0;
@@ -44,7 +44,7 @@ class ReportModel
                          JOIN categories c ON p.category_id = c.category_id
                          LEFT JOIN ({$exportSubquery}) exp30 ON pv.variant_id = exp30.variant_id
                          WHERE pv.is_deleted = false AND p.is_deleted = false AND c.is_deleted = false";
-        $res_shortage = pg_query($this->conn, $sql_shortage);
+        $res_shortage = postgres_query($this->conn, $sql_shortage);
         $shortageRows = $res_shortage ? (pg_fetch_all($res_shortage) ?: []) : [];
         $shortageCount = 0;
         foreach ($shortageRows as $r) {
@@ -72,7 +72,7 @@ class ReportModel
             GROUP BY work_date
             ORDER BY work_date DESC";
 
-        $res = pg_query_params($this->conn, $sql, [$start . ' 00:00:00', $end . ' 23:59:59']);
+        $res = postgres_query_params($this->conn, $sql, [$start . ' 00:00:00', $end . ' 23:59:59']);
         return pg_fetch_all($res) ?: [];
     }
 
@@ -95,7 +95,7 @@ class ReportModel
         }
 
         $sql .= " ORDER BY t.created_at ASC";
-        $res = pg_query_params($this->conn, $sql, $params);
+        $res = postgres_query_params($this->conn, $sql, $params);
         return pg_fetch_all($res) ?: [];
     }
 
@@ -111,7 +111,7 @@ class ReportModel
             ORDER BY total_sold DESC LIMIT $1";
 
         // LỖI Ở ĐÂY: Sửa pg_query thành pg_query_params để nó nhận tham số $1
-        $res = pg_query_params($this->conn, $sql, [(int)$limit]);
+        $res = postgres_query_params($this->conn, $sql, [(int)$limit]);
         return pg_fetch_all($res) ?: [];
     }
 
@@ -119,7 +119,7 @@ class ReportModel
     {
         $sql = "SELECT variant_id, COUNT(*) as activity_count FROM transactions 
                 GROUP BY variant_id ORDER BY activity_count DESC";
-        return pg_fetch_all(pg_query($this->conn, $sql)) ?: [];
+        return pg_fetch_all(postgres_query($this->conn, $sql)) ?: [];
     }
 
     public function getVariantFlowDetail($start_date = null, $end_date = null)
@@ -150,7 +150,7 @@ class ReportModel
                 GROUP BY p.product_name, pv.size, pv.color, tp.total_vol
                 ORDER BY tp.total_vol DESC, (SUM(t.quantity)) DESC";
 
-        $res = !empty($params) ? pg_query_params($this->conn, $sql, $params) : pg_query($this->conn, $sql);
+        $res = !empty($params) ? postgres_query_params($this->conn, $sql, $params) : postgres_query($this->conn, $sql);
         return $res ? (pg_fetch_all($res) ?: []) : [];
     }
 
@@ -174,7 +174,7 @@ class ReportModel
                   ORDER BY total_vol DESC 
                   LIMIT 5";
 
-        $res = !empty($params) ? pg_query_params($this->conn, $sql, $params) : pg_query($this->conn, $sql);
+        $res = !empty($params) ? postgres_query_params($this->conn, $sql, $params) : postgres_query($this->conn, $sql);
         return $res ? (pg_fetch_all($res) ?: []) : [];
     }
 
@@ -195,7 +195,7 @@ class ReportModel
 
         $sql .= " GROUP BY p.product_name ORDER BY (SUM(t.quantity)) DESC LIMIT 5";
 
-        $res = !empty($params) ? pg_query_params($this->conn, $sql, $params) : pg_query($this->conn, $sql);
+        $res = !empty($params) ? postgres_query_params($this->conn, $sql, $params) : postgres_query($this->conn, $sql);
         return $res ? (pg_fetch_all($res) ?: []) : [];
     }
 
@@ -208,7 +208,7 @@ class ReportModel
                 WHERE created_at > CURRENT_DATE - INTERVAL '6 months' 
                 GROUP BY month_name, date_trunc('month', created_at) 
                 ORDER BY date_trunc('month', created_at) ASC";
-        return pg_fetch_all(pg_query($this->conn, $sql)) ?: [];
+        return pg_fetch_all(postgres_query($this->conn, $sql)) ?: [];
     }
 
     public function getBrandDistribution()
@@ -218,7 +218,7 @@ class ReportModel
                 JOIN products p ON pv.product_id = p.product_id 
                 JOIN categories c ON p.category_id = c.category_id 
                 WHERE pv.is_deleted = false GROUP BY c.category_name";
-        return pg_fetch_all(pg_query($this->conn, $sql)) ?: [];
+        return pg_fetch_all(postgres_query($this->conn, $sql)) ?: [];
     }
 
     public function getDetailedInventory()
@@ -235,7 +235,7 @@ class ReportModel
                 LEFT JOIN ({$exportSubquery}) exp30 ON pv.variant_id = exp30.variant_id
                 WHERE pv.is_deleted = false AND p.is_deleted = false AND c.is_deleted = false
                 ORDER BY p.product_name ASC, pv.color ASC, pv.size ASC";
-        $rows = pg_fetch_all(pg_query($this->conn, $sql)) ?: [];
+        $rows = pg_fetch_all(postgres_query($this->conn, $sql)) ?: [];
 
         foreach ($rows as &$row) {
             $metrics = calculateSmartStockMetrics($row['stock'], $row['total_export_30d']);
@@ -259,7 +259,7 @@ class ReportModel
 
         $sql .= " GROUP BY u.full_name ORDER BY total_tx DESC LIMIT 3";
 
-        $res = !empty($params) ? pg_query_params($this->conn, $sql, $params) : pg_query($this->conn, $sql);
+        $res = !empty($params) ? postgres_query_params($this->conn, $sql, $params) : postgres_query($this->conn, $sql);
         return $res ? (pg_fetch_all($res) ?: []) : [];
     }
 
@@ -287,7 +287,7 @@ class ReportModel
                 WHERE c.is_deleted = false
                 ORDER BY c.category_name ASC";
 
-        $res = pg_query($this->conn, $sql);
+        $res = postgres_query($this->conn, $sql);
         $rows = $res ? (pg_fetch_all($res) ?: []) : [];
 
         $brands = [];
@@ -379,13 +379,13 @@ class ReportModel
                 WHERE pv.is_deleted = false AND p.is_deleted = false AND c.is_deleted = false
                 ORDER BY c.category_name ASC, p.product_name ASC, pv.color ASC, pv.size ASC";
 
-        $res = pg_query_params($this->conn, $sql, [$start, $end]);
+        $res = postgres_query_params($this->conn, $sql, [$start, $end]);
         $rows = $res ? (pg_fetch_all($res) ?: []) : [];
 
         // Quét vị trí lưu trữ & ngày nhập sớm nhất trên kệ từ shelves.layout
         $locsByVariant = [];
         $earliestShelfDateByVariant = [];
-        $resShelves = pg_query($this->conn, "SELECT shelf_name, layout FROM shelves WHERE is_deleted = true");
+        $resShelves = postgres_query($this->conn, "SELECT shelf_name, layout FROM shelves WHERE is_deleted = true");
         if ($resShelves) {
             while ($sRow = pg_fetch_assoc($resShelves)) {
                 $sName = $sRow['shelf_name'];
@@ -526,7 +526,7 @@ class ReportModel
                 WHERE tx.transaction_type = $1 {$dateFilter}
                 ORDER BY tx.created_at DESC, tx.transaction_id DESC";
 
-        $res = pg_query_params($this->conn, $sql, $params);
+        $res = postgres_query_params($this->conn, $sql, $params);
         return $res ? (pg_fetch_all($res) ?: []) : [];
     }
 
@@ -538,7 +538,7 @@ class ReportModel
         $sql = "SELECT shelf_id, max_capacity_per_slot, layout
                 FROM shelves
                 WHERE is_deleted = true AND status = true";
-        $res = pg_query($this->conn, $sql);
+        $res = postgres_query($this->conn, $sql);
         $shelves = $res ? (pg_fetch_all($res) ?: []) : [];
 
         $totalShelves = count($shelves);
@@ -610,7 +610,7 @@ class ReportModel
                 ORDER BY SUM(t.quantity) DESC
                 LIMIT 10";
 
-        $res = pg_query($this->conn, $sql);
+        $res = postgres_query($this->conn, $sql);
         return $res ? (pg_fetch_all($res) ?: []) : [];
     }
 
@@ -651,7 +651,7 @@ class ReportModel
                 ) tx_stats ON u.user_id = tx_stats.user_id
                 WHERE u.is_deleted = false
                 ORDER BY u.user_id ASC";
-        $res = pg_query($this->conn, $sql);
+        $res = postgres_query($this->conn, $sql);
         return $res ? (pg_fetch_all($res) ?: []) : [];
     }
 
@@ -697,7 +697,7 @@ class ReportModel
                   AND pv.is_deleted = false AND p.is_deleted = false AND c.is_deleted = false
                 GROUP BY c.category_id, c.category_name";
         }
-        $res = pg_query($this->conn, $sql);
+        $res = postgres_query($this->conn, $sql);
         return pg_fetch_all($res) ?: [];
     }
 
@@ -737,7 +737,7 @@ class ReportModel
                   AND pv.is_deleted = false AND p.is_deleted = false
                 GROUP BY p.product_id, p.product_name";
         }
-        $res = pg_query_params($this->conn, $sql, [$brandId]);
+        $res = postgres_query_params($this->conn, $sql, [$brandId]);
         return pg_fetch_all($res) ?: [];
     }
 
@@ -770,7 +770,7 @@ class ReportModel
                   AND pv.is_deleted = false
                 GROUP BY pv.size, pv.color";
         }
-        $res = pg_query_params($this->conn, $sql, [$productId]);
+        $res = postgres_query_params($this->conn, $sql, [$productId]);
         return pg_fetch_all($res) ?: [];
     }
 
@@ -785,7 +785,7 @@ class ReportModel
                     COUNT(transaction_id) as total_transactions
                 FROM transactions 
                 WHERE DATE(created_at) = CURRENT_DATE";
-        $res = pg_query($this->conn, $sql);
+        $res = postgres_query($this->conn, $sql);
         return pg_fetch_assoc($res) ?: ['total_import' => 0, 'total_export' => 0, 'total_transactions' => 0];
     }
 
@@ -794,10 +794,10 @@ class ReportModel
      */
     public function getFinancialStats(string $startDate, string $endDate): array
     {
-        $rStock = pg_query($this->conn, "SELECT COALESCE(SUM(stock * COALESCE(import_price, 0)), 0) AS val FROM product_variants WHERE is_deleted = false");
+        $rStock = postgres_query($this->conn, "SELECT COALESCE(SUM(stock * COALESCE(import_price, 0)), 0) AS val FROM product_variants WHERE is_deleted = false");
         $stockValue = $rStock ? (float)pg_fetch_result($rStock, 0, 'val') : 0;
 
-        $rTx = pg_query_params(
+        $rTx = postgres_query_params(
             $this->conn,
             "SELECT
                 COALESCE(SUM(CASE WHEN tr.transaction_type = 'IMPORT' THEN tr.quantity * COALESCE(pv.import_price, 0) ELSE 0 END), 0) AS import_val,
@@ -809,7 +809,7 @@ class ReportModel
         );
         $txRow = $rTx ? pg_fetch_assoc($rTx) : ['import_val' => 0, 'export_val' => 0];
 
-        $rRec = pg_query_params(
+        $rRec = postgres_query_params(
             $this->conn,
             "SELECT
                 COUNT(DISTINCT wr.record_id) AS total_records,
@@ -851,7 +851,7 @@ class ReportModel
                   AND DATE(wr.confirmed_at) BETWEEN $1 AND $2
                 GROUP BY COALESCE(NULLIF(t.supplier_name, ''), 'Chưa rõ NCC')
                 ORDER BY total_value DESC";
-        $res = pg_query_params($this->conn, $sql, [$startDate, $endDate]);
+        $res = postgres_query_params($this->conn, $sql, [$startDate, $endDate]);
         return $res ? (pg_fetch_all($res) ?: []) : [];
     }
 }
